@@ -95,15 +95,15 @@ Gateway. Покрытие `internal/api` — 82.0%, по модулю вмест
 
 # Домашнее задание 7
 
-Ledger пишет бюджеты и расходы в PostgreSQL. 
+Ledger пишет бюджеты и расходы в PostgreSQL.
 
-Миграции Goose лежат в `functions/ledger/migrations`: таблицы `budgets` и `expenses`. 
+Миграции Goose лежат в `functions/ledger/migrations`: таблицы `budgets` и `expenses`.
 
-Подключение идёт через `sql.Open("pgx", dsn)` и `Ping`. 
+Подключение идёт через `sql.Open("pgx", dsn)` и `Ping`.
 
-Строка берётся из `DATABASE_URL`, иначе из `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS` и `DB_NAME`. 
+Строка берётся из `DATABASE_URL`, иначе из `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS` и `DB_NAME`.
 
-По умолчанию база `cashapp` на `localhost:5432`, пользователь `postgres`, `sslmode=disable`. 
+По умолчанию база `cashapp` на `localhost:5432`, пользователь `postgres`, `sslmode=disable`.
 
 Пул: 10 открытых соединений, 5 простаивающих, время жизни соединения 30 минут.
 
@@ -121,7 +121,7 @@ Ledger пишет бюджеты и расходы в PostgreSQL.
 
 ![alt text](../docs/functions/image-11.png)
 
-Два одинаковых запроса `GET /api/reports/summary?from=2025-09-01&to=2025-09-30`. 
+Два одинаковых запроса `GET /api/reports/summary?from=2025-09-01&to=2025-09-30`.
 
 ![alt text](../docs/functions/image-12.png)
 
@@ -178,3 +178,17 @@ Gateway:
 При `REQUEST_TIMEOUT=1ms` тот же импорт возвращает `504`. В журнале есть `таймаут запроса 1ms` и `import transactions: context deadline exceeded`.
 
 ![alt text](docs/functions/image-23.png)
+
+# Домашнее задание 11
+
+`functions/gateway/Dockerfile` и `functions/ledger/Dockerfile` собирают бинарник в два этапа. Сборка запускается командой: `CGO_ENABLED=0 go build -ldflags "-s -w"`.
+
+`docker-compose.yml` поднимает Postgres 18, Redis и Gateway. Redis добавлен отдельно: `app.New` при старте делает `Ping` и без Redis процесс завершается. Gateway проверяется командой `wget -qO- http://localhost:8080/ping`.
+
+![alt text](docs/functions/image-24.png)
+
+![alt text](docs/functions/image-25.png)
+
+![alt text](docs/functions/image-26.png)
+
+![alt text](docs/functions/image-27.png)

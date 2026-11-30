@@ -145,6 +145,57 @@ Middleware кладёт `context.WithTimeout` в запрос. Ledger перед
 
 В PowerShell те же запросы вызываются через `curl.exe`. Продолжение строки — обратная кавычка, а не `\`. На этой машине проверка шла на `127.0.0.1:8080`: адрес `0.0.0.0:8080` занимал Docker.
 
+## Docker
+
+`functions/gateway/Dockerfile` и `functions/ledger/Dockerfile` собирают статичные бинарники в два этапа: `golang:1.27.1-alpine`, затем `alpine:latest`. В `go.mod` указан Go 1.27.1, поэтому образ 1.24 не подходит. Сборка идёт с `CGO_ENABLED=0` и `-ldflags "-s -w"`. Контекст сборки Gateway — каталог `functions`: модуль Gateway подключает Ledger через `replace => ../ledger`. Образ Ledger в Compose не запускается.
+
+`docker-compose.yml` поднимает `db` (Postgres 18, база `cashapp`, том `ledger_pg` смонтирован в `/var/lib/postgresql`, healthcheck `pg_isready`), `redis` и `gateway`. Redis нужен, потому что `app.New` при старте вызывает `Ping` и без него Gateway завершается. На хосте порт 5432 занят локальным PostgreSQL, поэтому Compose публикует базу как `127.0.0.1:5434`. Внутри сети хост базы — `db`, порт 5432. Gateway публикует `8080:8080` и проверяет `wget -qO- http://localhost:8080/ping`.
+
+Переменные:
+
+- `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` — `postgres`, `postgres`, `cashapp`;
+- `DATABASE_URL` у Gateway — `postgres://postgres:postgres@db:5432/cashapp?sslmode=disable`;
+- `REDIS_ADDR` — `redis:6379`.
+
+Сначала только база. Команда из корня репозитория:
+
+```powershell
+docker compose up -d db
+docker compose ps db
+```
+
+Дождаться статуса `healthy`. Затем миграции Goose из `functions/ledger`, на опубликованный порт:
+
+```powershell
+cd functions/ledger
+$env:DATABASE_URL = "postgres://postgres:postgres@127.0.0.1:5434/cashapp?sslmode=disable"
+goose -dir ./migrations postgres $env:DATABASE_URL up
+```
+
+Проброс `8080:8080` требует свободного порта 8080 на хосте. После этого Gateway:
+
+```powershell
+cd ..\..
+docker compose up -d gateway
+docker compose ps
+```
+
+Проверка с хоста:
+
+```powershell
+curl.exe http://127.0.0.1:8080/ping
+curl.exe -X POST http://127.0.0.1:8080/api/budgets -H "Content-Type: application/json" -d "{\"category\":\"еда\",\"limit\":5000}"
+curl.exe http://127.0.0.1:8080/api/budgets
+curl.exe -X POST http://127.0.0.1:8080/api/transactions -H "Content-Type: application/json" -d "{\"amount\":450,\"category\":\"еда\",\"description\":\"ланч\",\"date\":\"2025-09-10\"}"
+curl.exe http://127.0.0.1:8080/api/transactions
+curl.exe "http://127.0.0.1:8080/api/reports/summary?from=2025-09-01&to=2025-09-30"
+curl.exe -X POST "http://127.0.0.1:8080/api/transactions/bulk?workers=2" -H "Content-Type: application/json" -d "[{\"amount\":89,\"category\":\"транспорт\",\"description\":\"метро\",\"date\":\"2025-09-12\"}]"
+```
+
+`ping` из контейнера: `docker compose exec gateway wget -qO- http://localhost:8080/ping`.
+
+Остановить: `docker compose stop`. Удалить вместе с томом базы: `docker compose down -v`.
+
 ## Тесты
 
 Команды запускаются из каталога сервиса, `functions/ledger` или `functions/gateway`. Для проверок базы и Redis нужны `DATABASE_URL` и `REDIS_ADDR`. Без `DATABASE_URL` эти проверки пропускаются.
