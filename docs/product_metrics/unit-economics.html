@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Юнит-экономика Ledger</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: #141414;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    font-family: "Segoe UI", Arial, sans-serif;
+    color: #1c1917;
+  }
+  #deck {
+    width: 1280px;
+    height: 720px;
+    position: relative;
+    transform-origin: center center;
+  }
+  .slide {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: #fbfaf7;
+    padding: 44px 60px 36px;
+    overflow: hidden;
+  }
+  .slide.is-on { display: flex; flex-direction: column; }
+  .kicker {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 650;
+    color: #1e3a5f;
+  }
+  h1 {
+    margin: 6px 0 0;
+    font-size: 40px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+  }
+  .cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 28px;
+    margin-top: 36px;
+  }
+  .cols article {
+    border-top: 3px solid #1e3a5f;
+    padding-top: 16px;
+  }
+  h2 {
+    margin: 0 0 12px;
+    font-size: 22px;
+    font-weight: 650;
+  }
+  p { margin: 0; font-size: 20px; line-height: 1.4; }
+  .lead {
+    margin-top: 28px;
+    font-size: 18px;
+    line-height: 1.4;
+    color: #44403c;
+  }
+  .foot {
+    margin-top: auto;
+    display: flex;
+    justify-content: space-between;
+    font-size: 14px;
+    color: #78716c;
+    padding-top: 16px;
+  }
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 18px;
+    margin-top: 32px;
+  }
+  .metric {
+    background: #fff;
+    border: 1px solid #e7e5e4;
+    padding: 22px 18px 18px;
+  }
+  .metric b {
+    display: block;
+    font-size: 42px;
+    font-weight: 650;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  .metric b.long { font-size: 32px; }
+  .metric span {
+    display: block;
+    margin-top: 10px;
+    font-size: 18px;
+    color: #44403c;
+    line-height: 1.3;
+  }
+  .strip, .note {
+    margin-top: 22px;
+    font-size: 20px;
+    line-height: 1.45;
+  }
+  .strip { color: #292524; }
+  .split {
+    display: grid;
+    grid-template-columns: 1.35fr 0.72fr;
+    gap: 28px;
+    margin-top: 16px;
+    min-height: 0;
+    flex: 1;
+  }
+  .split img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: left center;
+    background: #fff;
+    border: 1px solid #e7e5e4;
+  }
+  .side .big {
+    margin: 8px 0 0;
+    font-size: 64px;
+    font-weight: 650;
+    letter-spacing: -0.03em;
+    line-height: 0.95;
+    font-variant-numeric: tabular-nums;
+    color: #1e3a5f;
+  }
+  .side .big span {
+    display: block;
+    margin-top: 8px;
+    font-size: 22px;
+    font-weight: 650;
+    letter-spacing: 0;
+    color: #1c1917;
+  }
+  .side p { margin-top: 16px; font-size: 18px; line-height: 1.4; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 26px;
+    font-size: 22px;
+    font-variant-numeric: tabular-nums;
+  }
+  th, td {
+    text-align: right;
+    padding: 12px 14px;
+    border-bottom: 1px solid #e7e5e4;
+  }
+  th:first-child, td:first-child { text-align: left; }
+  th {
+    font-size: 16px;
+    font-weight: 650;
+    color: #57534e;
+    border-bottom: 2px solid #1c1917;
+  }
+  td.bad { color: #9a3412; font-weight: 650; }
+  ol {
+    margin: 26px 0 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: item;
+  }
+  li {
+    counter-increment: item;
+    display: grid;
+    grid-template-columns: 42px 1fr;
+    gap: 8px;
+    margin: 0 0 14px;
+    font-size: 22px;
+    line-height: 1.35;
+  }
+  li::before {
+    content: counter(item);
+    font-weight: 650;
+    color: #1e3a5f;
+  }
+  #ui {
+    position: fixed;
+    right: 16px;
+    bottom: 12px;
+    color: #d6d3d1;
+    font: 14px "Segoe UI", Arial, sans-serif;
+  }
+  @media print {
+    @page { size: 13.333in 7.5in; margin: 0; }
+    html, body { background: #fff; overflow: visible; display: block; height: auto; }
+    #deck { transform: none !important; width: auto; height: auto; }
+    .slide {
+      display: flex !important;
+      position: relative;
+      width: 13.333in;
+      height: 7.5in;
+      break-after: page;
+    }
+    #ui { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="deck">
+  <section class="slide is-on">
+    <p class="kicker">Юнит-экономика</p>
+    <h1>Ledger</h1>
+    <div class="cols">
+      <article>
+        <h2>Продукт</h2>
+        <p>Учёт личных расходов по категориям. Пользователь задаёт лимит и видит сумму, пока месяц ещё идёт.</p>
+      </article>
+      <article>
+        <h2>Откуда деньги</h2>
+        <p>Бесплатно доступны бюджет и список расходов. Подписка 149&nbsp;₽ в месяц открывает сводку за период и историю старше текущего месяца.</p>
+      </article>
+      <article>
+        <h2>Юнит</h2>
+        <p>Один платящий клиент. Оплата один раз в месяц. Запись расхода и вход в сервис есть и без оплаты, в LTV и CAC они не входят.</p>
+      </article>
+    </div>
+    <p class="lead">Аудитория: взрослые 20–40 лет, один человек или пара с общим бюджетом. Фактических продаж нет, дальнейшие цифры являются планом.</p>
+    <div class="foot"><span>Ledger</span><span>1 / 5</span></div>
+  </section>
+
+  <section class="slide">
+    <p class="kicker">Один платящий клиент, подписка 149 ₽</p>
+    <h1>LTV, CAC и окупаемость</h1>
+    <div class="metrics">
+      <div class="metric"><b>804&nbsp;₽</b><span>LTV за 6 месяцев</span></div>
+      <div class="metric"><b>600&nbsp;₽</b><span>CAC при 1&nbsp;000 визитов</span></div>
+      <div class="metric"><b>1,34</b><span>LTV / CAC</span></div>
+      <div class="metric"><b>4,48</b><span>месяца до окупаемости</span></div>
+    </div>
+    <p class="strip">Прибыль за месяц 149 − 15,00 = 134&nbsp;₽. LTV = 134 × 6. CAC = 9&nbsp;000&nbsp;₽ / 15 клиентов. Окупаемость = 600 / 134.</p>
+    <p class="note">Условие LTV ≥ 3 × CAC не выполняется. Первый платёж не покрывает привлечение: не хватает 466&nbsp;₽. Расчёт верен, только если 1&nbsp;000 визитов получены за те же 20 часов и 9&nbsp;000&nbsp;₽.</p>
+    <div class="foot"><span>Ledger</span><span>2 / 5</span></div>
+  </section>
+
+  <section class="slide">
+    <p class="kicker">Постоянные расходы 18&nbsp;000&nbsp;₽ в месяц</p>
+    <h1>Точка безубыточности</h1>
+    <div class="split">
+      <img src="break-even.svg" alt="В равновесии 204 рубля на нового клиента пересекают 18 000 рублей при 88,2 клиента. План на 15 клиентов находится ниже этой линии.">
+      <div class="side">
+        <p class="big">89<span>новых клиентов в месяц</span></p>
+        <p>134 − 600 = −466&nbsp;₽, поэтому формула задания не даёт положительного числа клиентов. В равновесии 18&nbsp;000 / (804 − 600) = 88,2. При 88 клиентах не хватает 48&nbsp;₽, целое значение составляет 89.</p>
+        <p>План даёт 15 клиентов. В равновесии их вклад равен 3&nbsp;060&nbsp;₽ и не покрывает постоянные расходы: каждый месяц не хватает 14&nbsp;940&nbsp;₽.</p>
+      </div>
+    </div>
+    <div class="foot"><span>Ledger</span><span>3 / 5</span></div>
+  </section>
+
+  <section class="slide">
+    <p class="kicker">100 активированных, затраты на привлечение 9&nbsp;000&nbsp;₽</p>
+    <h1>Доля оплаты и правило</h1>
+    <table>
+      <thead>
+        <tr>
+          <th>Оплата с активированных</th>
+          <th>15%, план</th>
+          <th>5%</th>
+          <th>3%</th>
+          <th>Реклама ВК</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Платящие за месяц</td>
+          <td>15</td>
+          <td>5</td>
+          <td>3</td>
+          <td>2</td>
+        </tr>
+        <tr>
+          <td>CAC</td>
+          <td>600&nbsp;₽</td>
+          <td class="bad">1&nbsp;800&nbsp;₽</td>
+          <td class="bad">3&nbsp;000&nbsp;₽</td>
+          <td class="bad">3&nbsp;000&nbsp;₽</td>
+        </tr>
+        <tr>
+          <td>LTV / CAC</td>
+          <td>1,34</td>
+          <td class="bad">0,45</td>
+          <td class="bad">0,27</td>
+          <td class="bad">0,27</td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="note">LTV во всех столбцах равен 804&nbsp;₽. Ни одна доля не даёт LTV ≥ 3 × CAC. Условие начинается с 34 платящих из 100, это 34%. При 5% и при 3% LTV уже не покрывает CAC. Реклама во ВКонтакте в базовый CAC не входит.</p>
+    <div class="foot"><span>Ledger</span><span>4 / 5</span></div>
+  </section>
+
+  <section class="slide">
+    <p class="kicker">До появления фактических продаж</p>
+    <h1>Выводы</h1>
+    <ol>
+      <li>Проверить, достижимы ли 1&nbsp;000 визитов за 20 часов и 9&nbsp;000&nbsp;₽. При этом CAC равен 600&nbsp;₽, а LTV/CAC равен 1,34. Рекламу во ВКонтакте и Яндексе в план не включать.</li>
+      <li>Оставить основным каналом приглашение второго участника в общий бюджет.</li>
+      <li>Измерить долю активированных, оплативших подписку за 30 дней. Ниже 12 человек из 100 LTV не покрывает CAC. Условие трёхкратного превышения начинается с 34 из 100, это 34%.</li>
+      <li>Формула задания не имеет положительного порога: 134&nbsp;₽ меньше CAC 600&nbsp;₽. В равновесии нужны 89 новых клиентов в месяц. План на 15 оставляет убыток 14&nbsp;940&nbsp;₽ при базе 90 человек.</li>
+    </ol>
+    <div class="foot"><span>Ledger, юнит: один платящий клиент</span><span>5 / 5</span></div>
+  </section>
+</div>
+<div id="ui">Стрелки листают слайды · <span id="count">1 / 5</span></div>
+<script>
+  const slides = Array.from(document.querySelectorAll(".slide"));
+  let index = 0;
+  const count = document.getElementById("count");
+
+  function show(next) {
+    index = (next + slides.length) % slides.length;
+    slides.forEach((slide, i) => slide.classList.toggle("is-on", i === index));
+    count.textContent = (index + 1) + " / " + slides.length;
+  }
+
+  function fit() {
+    const scale = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+    document.getElementById("deck").style.transform = "scale(" + scale + ")";
+  }
+
+  window.addEventListener("resize", fit);
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowRight" || event.key === "PageDown" || event.key === " ") {
+      event.preventDefault();
+      show(index + 1);
+    } else if (event.key === "ArrowLeft" || event.key === "PageUp" || event.key === "Backspace") {
+      event.preventDefault();
+      show(index - 1);
+    } else if (event.key === "Home") {
+      show(0);
+    } else if (event.key === "End") {
+      show(slides.length - 1);
+    }
+  });
+
+  document.getElementById("deck").addEventListener("click", (event) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    show(event.clientX > rect.left + rect.width / 2 ? index + 1 : index - 1);
+  });
+
+  fit();
+</script>
+</body>
+</html>
