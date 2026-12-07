@@ -1,23 +1,31 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"log"
 	"net/http"
+	"os"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 
 	"github.com/m0ssador/learning-go/functions/gateway/internal/api"
-	"github.com/m0ssador/learning-go/functions/ledger/app"
+	ledgerv1 "github.com/m0ssador/learning-go/functions/gateway/ledger/v1"
 )
 
 func main() {
-	svc, closeFn, err := app.New(context.Background())
-	if err != nil {
-		log.Fatalf("не удалось подключиться к базе: %v", err)
+	addr := os.Getenv("LEDGER_ADDR")
+	if addr == "" {
+		addr = "localhost:50051"
 	}
-	defer closeFn()
+	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		log.Fatalf("не удалось создать gRPC-клиент Ledger: %v", err)
+	}
+	defer conn.Close()
+	log.Printf("gRPC-клиент Ledger: %s", addr)
 
-	h := api.New(svc)
+	h := api.New(ledgerv1.NewLedgerServiceClient(conn))
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ping", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -37,9 +45,9 @@ func main() {
 	apiMux.HandleFunc("/api/reports/summary", h.Summary)
 	mux.Handle("/api/", api.RequestTimeout(timeout)(apiMux))
 
-	addr := ":8080"
-	log.Printf("Gateway listening on %s", addr)
-	if err := http.ListenAndServe(addr, api.LogRequests(mux)); err != nil {
+	listen := ":8080"
+	log.Printf("Gateway listening on %s", listen)
+	if err := http.ListenAndServe(listen, api.LogRequests(mux)); err != nil {
 		log.Printf("gateway: %v", err)
 	}
 }

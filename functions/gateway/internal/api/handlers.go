@@ -9,15 +9,21 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/m0ssador/learning-go/functions/ledger/service"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/emptypb"
+
+	ledgerv1 "github.com/m0ssador/learning-go/functions/gateway/ledger/v1"
 )
 
+const defaultBulkWorkers = 4
+
 type Handler struct {
-	svc service.Service
+	client ledgerv1.LedgerServiceClient
 }
 
-func New(svc service.Service) *Handler {
-	return &Handler{svc: svc}
+func New(client ledgerv1.LedgerServiceClient) *Handler {
+	return &Handler{client: client}
 }
 
 func (h *Handler) Transactions(w http.ResponseWriter, r *http.Request) {
@@ -49,22 +55,12 @@ func (h *Handler) createTransaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	created, err := h.svc.AddTransaction(r.Context(), req.ToTransaction())
-	if errors.Is(err, service.ErrBudgetExceeded) {
-		writeError(w, http.StatusConflict, "budget exceeded")
-		return
-	}
-	var invalid *service.ValidationError
-	if errors.As(err, &invalid) {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
+	created, err := h.client.AddTransaction(r.Context(), req.proto())
 	if err != nil {
-		writeFailure(w, err, "add transaction")
+		writeRPCError(w, err, "add transaction")
 		return
 	}
-
-	writeJSON(w, http.StatusCreated, TransactionResponseFrom(created))
+	writeJSON(w, http.StatusCreated, transactionFromProto(created))
 }
 
 func (h *Handler) BulkTransactions(w http.ResponseWriter, r *http.Request) {
@@ -79,7 +75,7 @@ func (h *Handler) BulkTransactions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	workers := service.DefaultImportWorkers
+	workers := defaultBulkWorkers
 	if raw := r.URL.Query().Get("workers"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 {
@@ -89,28 +85,30 @@ func (h *Handler) BulkTransactions(w http.ResponseWriter, r *http.Request) {
 		workers = n
 	}
 
-	txs := make([]service.Transaction, len(reqs))
-	for i, req := range reqs {
-		txs[i] = req.ToTransaction()
+	items := make([]*ledgerv1.CreateTransactionRequest, 0, len(reqs))
+	for _, req := range reqs {
+		items = append(items, req.proto())
 	}
-
-	summary, err := h.svc.ImportTransactions(r.Context(), txs, workers)
+	summary, err := h.client.ImportTransactions(r.Context(), &ledgerv1.ImportTransactionsRequest{
+		Transactions: items,
+		Workers:      int32(workers),
+	})
 	if err != nil {
-		writeFailure(w, err, "import transactions")
+		writeRPCError(w, err, "import transactions")
 		return
 	}
-	writeJSON(w, http.StatusOK, bulkResponseFrom(summary))
+	writeJSON(w, http.StatusOK, bulkFromProto(summary))
 }
 
 func (h *Handler) listTransactions(w http.ResponseWriter, r *http.Request) {
-	items, err := h.svc.ListTransactions(r.Context())
+	resp, err := h.client.ListTransactions(r.Context(), &emptypb.Empty{})
 	if err != nil {
-		writeFailure(w, err, "list transactions")
+		writeRPCError(w, err, "list transactions")
 		return
 	}
-	out := make([]TransactionResponse, 0, len(items))
-	for _, tx := range items {
-		out = append(out, TransactionResponseFrom(tx))
+	out := make([]TransactionResponse, 0, len(resp.GetTransactions()))
+	for _, tx := range resp.GetTransactions() {
+		out = append(out, transactionFromProto(tx))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -122,29 +120,23 @@ func (h *Handler) createBudget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	budget := req.ToBudget()
-	if err := h.svc.SetBudget(r.Context(), budget); err != nil {
-		var invalid *service.ValidationError
-		if errors.As(err, &invalid) {
-			writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		writeFailure(w, err, "set budget")
+	budget, err := h.client.SetBudget(r.Context(), req.proto())
+	if err != nil {
+		writeRPCError(w, err, "set budget")
 		return
 	}
-
-	writeJSON(w, http.StatusCreated, BudgetResponseFrom(budget))
+	writeJSON(w, http.StatusCreated, budgetFromProto(budget))
 }
 
 func (h *Handler) listBudgets(w http.ResponseWriter, r *http.Request) {
-	items, err := h.svc.ListBudgets(r.Context())
+	resp, err := h.client.ListBudgets(r.Context(), &emptypb.Empty{})
 	if err != nil {
-		writeFailure(w, err, "list budgets")
+		writeRPCError(w, err, "list budgets")
 		return
 	}
-	out := make([]BudgetResponse, 0, len(items))
-	for _, b := range items {
-		out = append(out, BudgetResponseFrom(b))
+	out := make([]BudgetResponse, 0, len(resp.GetBudgets()))
+	for _, budget := range resp.GetBudgets() {
+		out = append(out, budgetFromProto(budget))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -170,19 +162,40 @@ func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	totals, err := h.svc.ReportSummary(r.Context(), from, to)
+	resp, err := h.client.GetReportSummary(r.Context(), &ledgerv1.ReportSummaryRequest{
+		From: from.Format(time.DateOnly),
+		To:   to.Format(time.DateOnly),
+	})
 	if err != nil {
-		writeFailure(w, err, "report summary")
+		writeRPCError(w, err, "report summary")
 		return
+	}
+	totals := resp.GetTotals()
+	if totals == nil {
+		totals = map[string]float64{}
 	}
 	writeJSON(w, http.StatusOK, totals)
 }
 
-func writeFailure(w http.ResponseWriter, err error, what string) {
+func writeRPCError(w http.ResponseWriter, err error, what string) {
 	log.Printf("%s: %v", what, err)
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		writeError(w, http.StatusGatewayTimeout, "request timeout")
 		return
 	}
-	writeError(w, http.StatusInternalServerError, "internal server error")
+	st, ok := status.FromError(err)
+	if !ok {
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	switch st.Code() {
+	case codes.InvalidArgument:
+		writeError(w, http.StatusBadRequest, st.Message())
+	case codes.FailedPrecondition, codes.Aborted:
+		writeError(w, http.StatusConflict, "budget exceeded")
+	case codes.DeadlineExceeded, codes.Canceled:
+		writeError(w, http.StatusGatewayTimeout, "request timeout")
+	default:
+		writeError(w, http.StatusInternalServerError, "internal server error")
+	}
 }

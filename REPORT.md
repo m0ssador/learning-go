@@ -192,3 +192,19 @@ Gateway:
 ![alt text](docs/functions/image-26.png)
 
 ![alt text](docs/functions/image-27.png)
+
+# Домашнее задание 12
+
+`proto/ledger/v1/ledger.proto` описывает `Transaction`, `Budget`, запросы создания, списки, `ReportSummaryRequest`/`ReportSummaryResponse` и сервис `LedgerService`. Пакетный импорт вынесен в `ImportTransactions`, конвейер воркеров остаётся в Ledger. `make proto` генерирует код в `functions/ledger/ledger/v1` и `functions/gateway/ledger/v1`. Gateway этот пакет импортирует локально и больше не тянет модуль Ledger.
+
+Порверки:
+
+![alt text](docs/functions/image-28.png)
+
+![alt text](docs/functions/image-29.png)
+
+![alt text](docs/functions/image-30.png)
+
+![alt text](docs/functions/image-31.png)
+
+![alt text](docs/functions/image-32.png)

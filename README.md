@@ -14,9 +14,32 @@ Gateway отдаёт HTTP API поверх Ledger. Бюджеты и расхо�
 
 `app.New(ctx)` в `functions/ledger/app` читает `DATABASE_URL` или `DB_*`, открывает PostgreSQL, вызывает `PingContext`, подключает Redis, собирает репозитории и возвращает сервис, `closeFn` и ошибку. Миграции фабрика не запускает.
 
-Пакеты `service` и `app` лежат вне `internal`: Gateway — отдельный модуль, а Go не даёт импортировать чужой `internal`.
+Пакеты `service` и `app` лежат вне `internal`, их вызывает процесс Ledger.
 
-Gateway в `main` вызывает `app.New`. При ошибке подключения пишет её в лог и завершается. После успеха стоит `defer closeFn()`. `api.New` получает сервис, обработчики вызывают его методы. DTO, пути и коды ответов прежние. Исходники Gateway импортируют `ledger/app` и `ledger/service` и не импортируют `database/sql`, `pgx` и `repository`.
+Контракт между процессами — `proto/ledger/v1/ledger.proto`, пакет `ledger.v1`. Сообщения повторяют домен: `Transaction` (`id`, `amount`, `category`, `description`, `date`), `Budget` (`category`, `limit`, `period`). Сервис `LedgerService`: `AddTransaction`, `ListTransactions`, `SetBudget`, `ListBudgets`, `GetReportSummary`. Пакетный импорт — отдельный метод `ImportTransactions`, чтобы конвейер воркеров остался в Ledger. Код генерируется в оба модуля, каждый импортирует свой пакет `ledger/v1`:
+
+```text
+make proto
+```
+
+`make proto` вызывает:
+
+```text
+protoc -I ./proto \
+  --go_out=./functions/ledger --go_opt=paths=source_relative \
+  --go-grpc_out=./functions/ledger --go-grpc_opt=paths=source_relative \
+  proto/ledger/v1/ledger.proto
+protoc -I ./proto \
+  --go_out=./functions/gateway --go_opt=paths=source_relative \
+  --go-grpc_out=./functions/gateway --go-grpc_opt=paths=source_relative \
+  proto/ledger/v1/ledger.proto
+```
+
+Плагины: `go install google.golang.org/protobuf/cmd/protoc-gen-go@latest` и `go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest`.
+
+Ledger (`functions/ledger/cmd/server`) вызывает `app.New`, поднимает gRPC на `LEDGER_LISTEN_ADDR`, по умолчанию `:50051` (`0.0.0.0:50051`). Ошибки: невалидные данные — `InvalidArgument`, превышение бюджета — `FailedPrecondition` с текстом `budget exceeded`, обрыв по времени — `DeadlineExceeded`, прочее — `Internal`.
+
+Gateway при старте создаёт клиент `grpc.NewClient` на `LEDGER_ADDR` (в Compose `ledger:50051`, локально `localhost:50051`) и пишет в лог `gRPC-клиент Ledger: …`. HTTP-обработчики собирают запрос из DTO и передают `r.Context()` с таймаутом middleware. Коды: `InvalidArgument` → 400, `FailedPrecondition` и `Aborted` → 409 `budget exceeded`, `DeadlineExceeded` → 504 `request timeout`, прочие → 500. Gateway не импортирует `ledger/app`, `ledger/service`, `database/sql`, `pgx` и `repository`. `GET /ping` остаётся в Gateway.
 
 ## База и Redis
 
@@ -33,20 +56,37 @@ goose -dir ./migrations postgres $env:DATABASE_URL down
 
 Пул соединений Ledger: `SetMaxOpenConns(10)`, `SetMaxIdleConns(5)`, `SetConnMaxLifetime(30 * time.Minute)`.
 
-На этой машине порт 5432 занят локальным PostgreSQL, проверочный контейнер слушал `127.0.0.1:5433`. Redis — `localhost:6379`.
+На этой машине порт 5432 занят локальным PostgreSQL, Compose публикует базу на `127.0.0.1:5434`. Redis внутри сети Compose — `redis:6379`, наружу порт не публикуется.
+
+Переменные:
+
+- `DATABASE_URL` — DSN для Goose на хосте, в `.env.example` это `127.0.0.1:5434`;
+- `COMPOSE_DATABASE_URL` — DSN процесса Ledger в сети Compose, хост `db`, порт `5432`;
+- `REDIS_ADDR` — для контейнера Ledger `redis:6379`;
+- `LEDGER_ADDR` — адрес, куда звонит Gateway (`ledger:50051` в Compose, `localhost:50051` при локальном `go run`);
+- `LEDGER_LISTEN_ADDR` — адрес прослушивания gRPC, по умолчанию `:50051`;
+- `GATEWAY_PORT` — публикация HTTP, по умолчанию `8080`;
+- `DB_PUBLISH_PORT` — публикация Postgres, по умолчанию `5434`;
+- `REQUEST_TIMEOUT` — таймаут маршрутов `/api`, по умолчанию `2s`;
+- `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`.
+
+`docker-compose.yml` подставляет эти переменные из `.env`, для каждой есть значение по умолчанию.
 
 ## Запуск
 
-Сначала PostgreSQL и Redis, затем `goose ... up`, затем Gateway:
-
 ```powershell
-cd functions/gateway
-$env:DATABASE_URL = "postgres://postgres:postgres@127.0.0.1:5432/cashapp?sslmode=disable"
-$env:REDIS_ADDR = "localhost:6379"
-go run .
+cp .env.example .env
+make migrate-up
+make compose-up
+curl.exe http://127.0.0.1:8080/ping
+curl.exe http://127.0.0.1:8080/api/transactions
 ```
 
-Сервер слушает `:8080`. Ответы `/api` приходят с заголовком `Content-Type: application/json; charset=utf-8`. Ошибка имеет вид `{"error":"..."}`:
+`make migrate-up` читает `DATABASE_URL` из `.env` и гоняет Goose по `functions/ledger/migrations`. База к этому моменту должна слушать опубликованный порт: `docker compose up -d db`, дождаться `healthy`, затем `make migrate-up`, затем `make compose-up`. `make compose-up` собирает и поднимает `db`, `redis`, `ledger` и `gateway`.
+
+Остальные цели `Makefile`: `make build` (бинари в `bin/`), `make test` (`go test ./...` в каждом модуле), `make migrate-down`, `make compose-down`, `make logs` (поток `gateway` и `db`), `make proto`.
+
+Gateway слушает `:8080`. Ответы `/api` приходят с заголовком `Content-Type: application/json; charset=utf-8`. Ошибка имеет вид `{"error":"..."}`:
 
 - `400` — неверный JSON, данные не прошли `Validate`, у отчёта неверные даты или у пакетного импорта неверный `workers`;
 - `409` — сумма по категории превышает лимит, тело `{"error":"budget exceeded"}`;
@@ -147,15 +187,9 @@ Middleware кладёт `context.WithTimeout` в запрос. Ledger перед
 
 ## Docker
 
-`functions/gateway/Dockerfile` и `functions/ledger/Dockerfile` собирают статичные бинарники в два этапа: `golang:1.27.1-alpine`, затем `alpine:latest`. В `go.mod` указан Go 1.27.1, поэтому образ 1.24 не подходит. Сборка идёт с `CGO_ENABLED=0` и `-ldflags "-s -w"`. Контекст сборки Gateway — каталог `functions`: модуль Gateway подключает Ledger через `replace => ../ledger`. Образ Ledger в Compose не запускается.
+`functions/gateway/Dockerfile` и `functions/ledger/Dockerfile` собирают статичные бинарники в два этапа: `golang:1.27.1-alpine`, затем `alpine:latest`. В `go.mod` указан Go 1.27.1, поэтому образ 1.24 не подходит. Сборка идёт с `CGO_ENABLED=0` и `-ldflags "-s -w"`. Контекст Gateway — `functions/gateway`, контекст Ledger — `functions/ledger`. Ledger собирает `./cmd/server`.
 
-`docker-compose.yml` поднимает `db` (Postgres 18, база `cashapp`, том `ledger_pg` смонтирован в `/var/lib/postgresql`, healthcheck `pg_isready`), `redis` и `gateway`. Redis нужен, потому что `app.New` при старте вызывает `Ping` и без него Gateway завершается. На хосте порт 5432 занят локальным PostgreSQL, поэтому Compose публикует базу как `127.0.0.1:5434`. Внутри сети хост базы — `db`, порт 5432. Gateway публикует `8080:8080` и проверяет `wget -qO- http://localhost:8080/ping`.
-
-Переменные:
-
-- `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` — `postgres`, `postgres`, `cashapp`;
-- `DATABASE_URL` у Gateway — `postgres://postgres:postgres@db:5432/cashapp?sslmode=disable`;
-- `REDIS_ADDR` — `redis:6379`.
+`docker-compose.yml` поднимает `db` (Postgres 18, база `cashapp`, том `ledger_pg` смонтирован в `/var/lib/postgresql`, healthcheck `pg_isready`), `redis`, `ledger` и `gateway`. Redis нужен, потому что `app.New` в Ledger при старте вызывает `Ping`. Порт `50051` наружу не публикуется. На хосте порт 5432 занят локальным PostgreSQL, поэтому Compose публикует базу как `${DB_PUBLISH_PORT:-5434}`. Gateway публикует `${GATEWAY_PORT:-8080}:8080`, получает `LEDGER_ADDR=ledger:50051` и проверяет `wget -qO- http://localhost:8080/ping`. Порт 8080 на хосте должен быть свободен.
 
 Сначала только база. Команда из корня репозитория:
 
@@ -172,13 +206,17 @@ $env:DATABASE_URL = "postgres://postgres:postgres@127.0.0.1:5434/cashapp?sslmode
 goose -dir ./migrations postgres $env:DATABASE_URL up
 ```
 
-Проброс `8080:8080` требует свободного порта 8080 на хосте. После этого Gateway:
+Проброс `8080:8080` требует свободного порта 8080 на хосте. Затем Ledger и Gateway:
 
 ```powershell
 cd ..\..
+docker compose up -d ledger
+docker compose logs ledger
 docker compose up -d gateway
 docker compose ps
 ```
+
+В логе Ledger строка `Ledger gRPC слушает :50051`. В логе Gateway строка `gRPC-клиент Ledger: ledger:50051`.
 
 Проверка с хоста:
 

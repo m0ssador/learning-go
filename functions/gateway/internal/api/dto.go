@@ -1,6 +1,6 @@
 package api
 
-import "github.com/m0ssador/learning-go/functions/ledger/service"
+import ledgerv1 "github.com/m0ssador/learning-go/functions/gateway/ledger/v1"
 
 type CreateTransactionRequest struct {
 	Amount      float64 `json:"amount"`
@@ -28,32 +28,6 @@ type BudgetResponse struct {
 	Period   string  `json:"period"`
 }
 
-func (r CreateTransactionRequest) ToTransaction() service.Transaction {
-	return service.Transaction{
-		Amount:      r.Amount,
-		Category:    r.Category,
-		Description: r.Description,
-		Date:        r.Date,
-	}
-}
-
-func TransactionResponseFrom(tx service.Transaction) TransactionResponse {
-	return TransactionResponse{
-		ID:          tx.ID,
-		Amount:      tx.Amount,
-		Category:    tx.Category,
-		Description: tx.Description,
-		Date:        tx.Date,
-	}
-}
-
-func (r CreateBudgetRequest) ToBudget() service.Budget {
-	return service.Budget{
-		Category: r.Category,
-		Limit:    r.Limit,
-	}
-}
-
 type BulkImportError struct {
 	Index int    `json:"index"`
 	Error string `json:"error"`
@@ -65,22 +39,48 @@ type BulkImportResponse struct {
 	Errors   []BulkImportError `json:"errors"`
 }
 
-func bulkResponseFrom(summary service.ImportSummary) BulkImportResponse {
-	errs := make([]BulkImportError, 0, len(summary.Errors))
-	for _, item := range summary.Errors {
-		errs = append(errs, BulkImportError{Index: item.Index, Error: item.Message})
-	}
-	return BulkImportResponse{
-		Accepted: summary.Accepted,
-		Rejected: summary.Rejected,
-		Errors:   errs,
+func (r CreateTransactionRequest) proto() *ledgerv1.CreateTransactionRequest {
+	return &ledgerv1.CreateTransactionRequest{
+		Amount:      r.Amount,
+		Category:    r.Category,
+		Description: r.Description,
+		Date:        r.Date,
 	}
 }
 
-func BudgetResponseFrom(b service.Budget) BudgetResponse {
+func (r CreateBudgetRequest) proto() *ledgerv1.CreateBudgetRequest {
+	return &ledgerv1.CreateBudgetRequest{
+		Category: r.Category,
+		Limit:    r.Limit,
+	}
+}
+
+func transactionFromProto(tx *ledgerv1.Transaction) TransactionResponse {
+	return TransactionResponse{
+		ID:          int(tx.GetId()),
+		Amount:      tx.GetAmount(),
+		Category:    tx.GetCategory(),
+		Description: tx.GetDescription(),
+		Date:        tx.GetDate(),
+	}
+}
+
+func budgetFromProto(budget *ledgerv1.Budget) BudgetResponse {
 	return BudgetResponse{
-		Category: b.Category,
-		Limit:    b.Limit,
-		Period:   b.Period,
+		Category: budget.GetCategory(),
+		Limit:    budget.GetLimit(),
+		Period:   budget.GetPeriod(),
+	}
+}
+
+func bulkFromProto(summary *ledgerv1.ImportTransactionsResponse) BulkImportResponse {
+	errs := make([]BulkImportError, 0, len(summary.GetErrors()))
+	for _, item := range summary.GetErrors() {
+		errs = append(errs, BulkImportError{Index: int(item.GetIndex()), Error: item.GetError()})
+	}
+	return BulkImportResponse{
+		Accepted: int(summary.GetAccepted()),
+		Rejected: int(summary.GetRejected()),
+		Errors:   errs,
 	}
 }

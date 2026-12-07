@@ -4,423 +4,256 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
 	"time"
 
-	"github.com/m0ssador/learning-go/functions/ledger/app"
-	"github.com/m0ssador/learning-go/functions/ledger/service"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/emptypb"
+
+	ledgerv1 "github.com/m0ssador/learning-go/functions/gateway/ledger/v1"
 )
 
-var svc service.Service
-
-func TestMain(m *testing.M) {
-	var closeFn func() error
-	if os.Getenv("DATABASE_URL") != "" {
-		var err error
-		svc, closeFn, err = app.New(context.Background())
-		if err != nil {
-			os.Stderr.WriteString(err.Error() + "\n")
-			os.Exit(1)
-		}
-	}
-	code := m.Run()
-	if closeFn != nil {
-		_ = closeFn()
-	}
-	os.Exit(code)
-}
-
-func TestBudgetsAPI(t *testing.T) {
-	if svc == nil {
-		t.Skip("DATABASE_URL is not set")
-	}
-	srv := newAPIServer(t)
-
-	t.Run("ok", func(t *testing.T) {
-		app.Reset(context.Background())
-		t.Cleanup(func() { app.Reset(context.Background()) })
-
-		resp := postJSON(t, srv.URL+"/api/budgets", CreateBudgetRequest{
-			Category: "еда",
-			Limit:    5000,
-		})
-		assertStatus(t, resp, http.StatusCreated)
-		assertContentType(t, resp)
-		var created BudgetResponse
-		decode(t, resp, &created)
-		if created.Category != "еда" || created.Limit != 5000 {
-			t.Fatalf("created budget: %+v", created)
-		}
-
-		resp = getJSON(t, srv.URL+"/api/budgets")
-		assertStatus(t, resp, http.StatusOK)
-		assertContentType(t, resp)
-		var list []BudgetResponse
-		decode(t, resp, &list)
-		if len(list) != 1 || list[0].Category != "еда" || list[0].Limit != 5000 {
-			t.Fatalf("budgets: %+v", list)
-		}
-	})
-
-	t.Run("bad_json", func(t *testing.T) {
-		app.Reset(context.Background())
-		t.Cleanup(func() { app.Reset(context.Background()) })
-
-		resp := postRaw(t, srv.URL+"/api/budgets", []byte("{"))
-		assertStatus(t, resp, http.StatusBadRequest)
-		assertContentType(t, resp)
-		if msg := readError(t, resp); msg != "invalid json" {
-			t.Fatalf("error %q", msg)
-		}
-	})
-
-	t.Run("bad_limit", func(t *testing.T) {
-		app.Reset(context.Background())
-		t.Cleanup(func() { app.Reset(context.Background()) })
-
-		resp := postJSON(t, srv.URL+"/api/budgets", CreateBudgetRequest{
-			Category: "еда",
-			Limit:    0,
-		})
-		assertStatus(t, resp, http.StatusBadRequest)
-		assertContentType(t, resp)
-		if msg := readError(t, resp); msg != "budget limit must be positive" {
-			t.Fatalf("error %q", msg)
-		}
-	})
-}
-
 func TestTransactionsAPI(t *testing.T) {
-	if svc == nil {
-		t.Skip("DATABASE_URL is not set")
-	}
-	srv := newAPIServer(t)
+	fake := &fakeLedger{}
+	srv := newGRPCServer(t, fake)
+	h := New(srv)
 
 	t.Run("ok", func(t *testing.T) {
-		app.Reset(context.Background())
-		t.Cleanup(func() { app.Reset(context.Background()) })
-
-		resp := postJSON(t, srv.URL+"/api/budgets", CreateBudgetRequest{
-			Category: "еда",
-			Limit:    5000,
-		})
-		assertStatus(t, resp, http.StatusCreated)
-		resp.Body.Close()
-
-		resp = postJSON(t, srv.URL+"/api/transactions", CreateTransactionRequest{
-			Amount:      450,
-			Category:    "еда",
-			Description: "ланч",
-			Date:        "2025-09-10",
-		})
-		assertStatus(t, resp, http.StatusCreated)
-		assertContentType(t, resp)
-		var created TransactionResponse
-		decode(t, resp, &created)
-		if created.ID == 0 || created.Amount != 450 || created.Category != "еда" || created.Description != "ланч" || created.Date != "2025-09-10" {
-			t.Fatalf("created transaction: %+v", created)
+		fake.add = func(_ context.Context, req *ledgerv1.CreateTransactionRequest) (*ledgerv1.Transaction, error) {
+			return &ledgerv1.Transaction{Id: 1, Amount: req.GetAmount(), Category: req.GetCategory(), Description: req.GetDescription(), Date: req.GetDate()}, nil
 		}
-
-		resp = getJSON(t, srv.URL+"/api/transactions")
-		assertStatus(t, resp, http.StatusOK)
-		assertContentType(t, resp)
-		var list []TransactionResponse
-		decode(t, resp, &list)
-		if len(list) != 1 || list[0].ID != created.ID || list[0].Amount != 450 || list[0].Date != "2025-09-10" {
-			t.Fatalf("transactions: %+v", list)
+		fake.listTx = func(context.Context, *emptypb.Empty) (*ledgerv1.ListTransactionsResponse, error) {
+			return &ledgerv1.ListTransactionsResponse{Transactions: []*ledgerv1.Transaction{{
+				Id: 1, Amount: 450, Category: "еда", Description: "ланч", Date: "2025-09-10",
+			}}}, nil
+		}
+		rr := postAPI(t, h.Transactions, "/api/transactions", `{"amount":450,"category":"еда","description":"ланч","date":"2025-09-10"}`)
+		if rr.Code != http.StatusCreated {
+			t.Fatalf("status %d body %s", rr.Code, rr.Body.String())
+		}
+		rr = getAPI(t, h.Transactions, "/api/transactions")
+		if rr.Code != http.StatusOK || !bytes.Contains(rr.Body.Bytes(), []byte(`"amount":450`)) {
+			t.Fatalf("list %d %s", rr.Code, rr.Body.String())
 		}
 	})
 
 	t.Run("exceeded", func(t *testing.T) {
-		app.Reset(context.Background())
-		t.Cleanup(func() { app.Reset(context.Background()) })
-
-		resp := postJSON(t, srv.URL+"/api/budgets", CreateBudgetRequest{
-			Category: "еда",
-			Limit:    5000,
-		})
-		assertStatus(t, resp, http.StatusCreated)
-		resp.Body.Close()
-
-		resp = postJSON(t, srv.URL+"/api/transactions", CreateTransactionRequest{
-			Amount:      4500,
-			Category:    "еда",
-			Description: "закупка",
-			Date:        "2025-09-10",
-		})
-		assertStatus(t, resp, http.StatusCreated)
-		resp.Body.Close()
-
-		resp = postJSON(t, srv.URL+"/api/transactions", CreateTransactionRequest{
-			Amount:      600,
-			Category:    "еда",
-			Description: "сверх лимита",
-			Date:        "2025-09-11",
-		})
-		assertStatus(t, resp, http.StatusConflict)
-		assertContentType(t, resp)
-		if msg := readError(t, resp); msg != "budget exceeded" {
-			t.Fatalf("error %q", msg)
+		fake.add = func(context.Context, *ledgerv1.CreateTransactionRequest) (*ledgerv1.Transaction, error) {
+			return nil, status.Error(codes.FailedPrecondition, "budget exceeded")
 		}
-
-		resp = getJSON(t, srv.URL+"/api/transactions")
-		assertStatus(t, resp, http.StatusOK)
-		var list []TransactionResponse
-		decode(t, resp, &list)
-		if len(list) != 1 || list[0].Amount != 4500 {
-			t.Fatalf("transactions after reject: %+v", list)
-		}
+		rr := postAPI(t, h.Transactions, "/api/transactions", `{"amount":6000,"category":"еда","description":"сверх","date":"2025-09-11"}`)
+		assertAPIError(t, rr, http.StatusConflict, "budget exceeded")
 	})
 
 	t.Run("bad_json", func(t *testing.T) {
-		app.Reset(context.Background())
-		t.Cleanup(func() { app.Reset(context.Background()) })
+		rr := postAPI(t, h.Transactions, "/api/transactions", `{`)
+		assertAPIError(t, rr, http.StatusBadRequest, "invalid json")
+	})
 
-		resp := postRaw(t, srv.URL+"/api/transactions", []byte("{"))
-		assertStatus(t, resp, http.StatusBadRequest)
-		assertContentType(t, resp)
-		if msg := readError(t, resp); msg != "invalid json" {
-			t.Fatalf("error %q", msg)
+	t.Run("invalid", func(t *testing.T) {
+		fake.add = func(context.Context, *ledgerv1.CreateTransactionRequest) (*ledgerv1.Transaction, error) {
+			return nil, status.Error(codes.InvalidArgument, "transaction amount must not be zero")
 		}
+		rr := postAPI(t, h.Transactions, "/api/transactions", `{"amount":0,"category":"еда","description":"пусто","date":"2025-09-10"}`)
+		assertAPIError(t, rr, http.StatusBadRequest, "transaction amount must not be zero")
 	})
 }
 
-func TestBulkTransactions(t *testing.T) {
-	stub := &stubLedger{summary: service.ImportSummary{
-		Accepted: 1,
-		Rejected: 1,
-		Errors: []service.ImportFailure{{
-			Index:   1,
-			Message: "budget exceeded",
-		}},
-	}}
-	h := New(stub)
-	mux := http.NewServeMux()
-	mux.HandleFunc("/api/transactions/bulk", h.BulkTransactions)
+func TestBudgetsAPI(t *testing.T) {
+	fake := &fakeLedger{}
+	h := New(newGRPCServer(t, fake))
 
 	t.Run("ok", func(t *testing.T) {
-		rr := postBulk(t, mux, "/api/transactions/bulk?workers=3", `[{"amount":10,"category":"еда","description":"хлеб","date":"2025-09-10"},{"amount":6000,"category":"еда","description":"сверх","date":"2025-09-11"}]`)
+		fake.set = func(_ context.Context, req *ledgerv1.CreateBudgetRequest) (*ledgerv1.Budget, error) {
+			return &ledgerv1.Budget{Category: req.GetCategory(), Limit: req.GetLimit()}, nil
+		}
+		fake.listBudgets = func(context.Context, *emptypb.Empty) (*ledgerv1.ListBudgetsResponse, error) {
+			return &ledgerv1.ListBudgetsResponse{Budgets: []*ledgerv1.Budget{{Category: "еда", Limit: 5000}}}, nil
+		}
+		rr := postAPI(t, h.Budgets, "/api/budgets", `{"category":"еда","limit":5000}`)
+		if rr.Code != http.StatusCreated {
+			t.Fatalf("status %d %s", rr.Code, rr.Body.String())
+		}
+		rr = getAPI(t, h.Budgets, "/api/budgets")
+		if rr.Code != http.StatusOK || !bytes.Contains(rr.Body.Bytes(), []byte(`"limit":5000`)) {
+			t.Fatalf("list %d %s", rr.Code, rr.Body.String())
+		}
+	})
+
+	t.Run("bad_limit", func(t *testing.T) {
+		fake.set = func(context.Context, *ledgerv1.CreateBudgetRequest) (*ledgerv1.Budget, error) {
+			return nil, status.Error(codes.InvalidArgument, "budget limit must be positive")
+		}
+		rr := postAPI(t, h.Budgets, "/api/budgets", `{"category":"еда","limit":0}`)
+		assertAPIError(t, rr, http.StatusBadRequest, "budget limit must be positive")
+	})
+
+	t.Run("aborted", func(t *testing.T) {
+		fake.set = func(context.Context, *ledgerv1.CreateBudgetRequest) (*ledgerv1.Budget, error) {
+			return nil, status.Error(codes.Aborted, "budget exceeded")
+		}
+		rr := postAPI(t, h.Budgets, "/api/budgets", `{"category":"еда","limit":1}`)
+		assertAPIError(t, rr, http.StatusConflict, "budget exceeded")
+	})
+}
+
+func TestBulkAndSummary(t *testing.T) {
+	fake := &fakeLedger{}
+	h := New(newGRPCServer(t, fake))
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/transactions/bulk", h.BulkTransactions)
+	mux.HandleFunc("/api/reports/summary", h.Summary)
+
+	t.Run("bulk", func(t *testing.T) {
+		fake.bulk = func(_ context.Context, req *ledgerv1.ImportTransactionsRequest) (*ledgerv1.ImportTransactionsResponse, error) {
+			if req.GetWorkers() != 2 {
+				t.Fatalf("workers %d", req.GetWorkers())
+			}
+			return &ledgerv1.ImportTransactionsResponse{
+				Accepted: 1,
+				Rejected: 1,
+				Errors:   []*ledgerv1.ImportTransactionError{{Index: 1, Error: "transaction amount must not be zero"}},
+			}, nil
+		}
+		rr := postAPI(t, h.BulkTransactions, "/api/transactions/bulk?workers=2", `[{"amount":89,"category":"транспорт","description":"метро","date":"2025-09-12"},{"amount":0,"category":"еда","description":"пусто","date":"2025-09-10"}]`)
 		if rr.Code != http.StatusOK {
-			t.Fatalf("status %d body %s", rr.Code, rr.Body.String())
-		}
-		if got := rr.Header().Get("Content-Type"); got != "application/json; charset=utf-8" {
-			t.Fatalf("Content-Type %q", got)
-		}
-		if stub.workers != 3 {
-			t.Fatalf("workers %d", stub.workers)
+			t.Fatalf("status %d %s", rr.Code, rr.Body.String())
 		}
 		var body BulkImportResponse
 		if err := json.Unmarshal(rr.Body.Bytes(), &body); err != nil {
 			t.Fatal(err)
 		}
-		if body.Accepted != 1 || body.Rejected != 1 || len(body.Errors) != 1 || body.Errors[0].Index != 1 || body.Errors[0].Error != "budget exceeded" {
+		if body.Accepted != 1 || body.Rejected != 1 || len(body.Errors) != 1 || body.Errors[0].Error != "transaction amount must not be zero" {
 			t.Fatalf("body %+v", body)
 		}
 	})
 
-	t.Run("default_workers", func(t *testing.T) {
-		stub.workers = 0
-		stub.summary = service.ImportSummary{}
-		rr := postBulk(t, mux, "/api/transactions/bulk", `[]`)
-		if rr.Code != http.StatusOK {
-			t.Fatalf("status %d body %s", rr.Code, rr.Body.String())
-		}
-		if stub.workers != service.DefaultImportWorkers {
-			t.Fatalf("workers %d", stub.workers)
-		}
-		var body BulkImportResponse
-		if err := json.Unmarshal(rr.Body.Bytes(), &body); err != nil {
-			t.Fatal(err)
-		}
-		if body.Errors == nil {
-			t.Fatal("errors is null")
-		}
-	})
-
-	t.Run("bad_json", func(t *testing.T) {
-		rr := postBulk(t, mux, "/api/transactions/bulk", `{`)
-		if rr.Code != http.StatusBadRequest {
-			t.Fatalf("status %d", rr.Code)
-		}
-	})
-
 	t.Run("bad_workers", func(t *testing.T) {
-		rr := postBulk(t, mux, "/api/transactions/bulk?workers=0", `[]`)
-		if rr.Code != http.StatusBadRequest {
-			t.Fatalf("status %d body %s", rr.Code, rr.Body.String())
+		rr := postAPI(t, h.BulkTransactions, "/api/transactions/bulk?workers=0", `[]`)
+		assertAPIError(t, rr, http.StatusBadRequest, "invalid workers")
+	})
+
+	t.Run("summary", func(t *testing.T) {
+		fake.summary = func(_ context.Context, req *ledgerv1.ReportSummaryRequest) (*ledgerv1.ReportSummaryResponse, error) {
+			if req.GetFrom() != "2025-09-01" || req.GetTo() != "2025-09-30" {
+				t.Fatalf("range %s %s", req.GetFrom(), req.GetTo())
+			}
+			return &ledgerv1.ReportSummaryResponse{Totals: map[string]float64{"еда": 450}}, nil
 		}
+		rr := getAPI(t, h.Summary, "/api/reports/summary?from=2025-09-01&to=2025-09-30")
+		if rr.Code != http.StatusOK || !bytes.Contains(rr.Body.Bytes(), []byte(`"еда":450`)) {
+			t.Fatalf("summary %d %s", rr.Code, rr.Body.String())
+		}
+	})
+
+	t.Run("invalid_date", func(t *testing.T) {
+		rr := getAPI(t, h.Summary, "/api/reports/summary?from=nope&to=2025-09-30")
+		assertAPIError(t, rr, http.StatusBadRequest, "invalid date")
 	})
 
 	t.Run("timeout", func(t *testing.T) {
-		slow := &stubLedger{wait: true}
-		slowMux := http.NewServeMux()
-		slowMux.HandleFunc("/api/transactions/bulk", New(slow).BulkTransactions)
-		handler := RequestTimeout(20 * time.Millisecond)(slowMux)
-		rr := postBulk(t, handler, "/api/transactions/bulk", `[{"amount":10,"category":"еда","description":"хлеб","date":"2025-09-10"}]`)
-		if rr.Code != http.StatusGatewayTimeout {
-			t.Fatalf("status %d body %s", rr.Code, rr.Body.String())
+		fake.summary = func(ctx context.Context, _ *ledgerv1.ReportSummaryRequest) (*ledgerv1.ReportSummaryResponse, error) {
+			<-ctx.Done()
+			return nil, status.FromContextError(ctx.Err()).Err()
 		}
-		var body errorBody
-		if err := json.Unmarshal(rr.Body.Bytes(), &body); err != nil {
-			t.Fatal(err)
+		handler := RequestTimeout(20 * time.Millisecond)(mux)
+		req := httptest.NewRequest(http.MethodGet, "/api/reports/summary?from=2025-09-01&to=2025-09-30", nil)
+		rr := httptest.NewRecorder()
+		handler.ServeHTTP(rr, req)
+		assertAPIError(t, rr, http.StatusGatewayTimeout, "request timeout")
+	})
+
+	t.Run("internal", func(t *testing.T) {
+		fake.summary = func(context.Context, *ledgerv1.ReportSummaryRequest) (*ledgerv1.ReportSummaryResponse, error) {
+			return nil, status.Error(codes.Internal, "db down")
 		}
-		if body.Error != "request timeout" {
-			t.Fatalf("error %q", body.Error)
-		}
+		rr := getAPI(t, h.Summary, "/api/reports/summary?from=2025-09-01&to=2025-09-30")
+		assertAPIError(t, rr, http.StatusInternalServerError, "internal server error")
 	})
 }
 
-func TestBulkTransactionsDB(t *testing.T) {
-	if svc == nil {
-		t.Skip("DATABASE_URL is not set")
+func newGRPCServer(t *testing.T, fake *fakeLedger) ledgerv1.LedgerServiceClient {
+	t.Helper()
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
 	}
-	srv := newAPIServer(t)
-	app.Reset(context.Background())
-	t.Cleanup(func() { app.Reset(context.Background()) })
-
-	resp := postJSON(t, srv.URL+"/api/budgets", CreateBudgetRequest{Category: "еда", Limit: 5000})
-	assertStatus(t, resp, http.StatusCreated)
-	resp.Body.Close()
-
-	resp = postRaw(t, srv.URL+"/api/transactions/bulk?workers=2", []byte(`[
-		{"amount":100,"category":"еда","description":"хлеб","date":"2025-09-10"},
-		{"amount":0,"category":"еда","description":"пусто","date":"2025-09-10"},
-		{"amount":6000,"category":"еда","description":"сверх","date":"2025-09-11"}
-	]`))
-	assertStatus(t, resp, http.StatusOK)
-	assertContentType(t, resp)
-	var body BulkImportResponse
-	decode(t, resp, &body)
-	if body.Accepted != 1 || body.Rejected != 2 {
-		t.Fatalf("summary: %+v", body)
+	gs := grpc.NewServer()
+	ledgerv1.RegisterLedgerServiceServer(gs, fake)
+	go gs.Serve(lis)
+	t.Cleanup(gs.Stop)
+	conn, err := grpc.NewClient(lis.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if len(body.Errors) != 2 || body.Errors[0].Index != 1 || body.Errors[1].Index != 2 || body.Errors[1].Error != "budget exceeded" {
-		t.Fatalf("errors: %+v", body.Errors)
-	}
-
-	resp = getJSON(t, srv.URL+"/api/transactions")
-	assertStatus(t, resp, http.StatusOK)
-	var list []TransactionResponse
-	decode(t, resp, &list)
-	if len(list) != 1 || list[0].Amount != 100 {
-		t.Fatalf("saved: %+v", list)
-	}
+	t.Cleanup(func() { _ = conn.Close() })
+	return ledgerv1.NewLedgerServiceClient(conn)
 }
 
-func postBulk(t *testing.T, handler http.Handler, url, body string) *httptest.ResponseRecorder {
+type fakeLedger struct {
+	ledgerv1.UnimplementedLedgerServiceServer
+	add         func(context.Context, *ledgerv1.CreateTransactionRequest) (*ledgerv1.Transaction, error)
+	listTx      func(context.Context, *emptypb.Empty) (*ledgerv1.ListTransactionsResponse, error)
+	set         func(context.Context, *ledgerv1.CreateBudgetRequest) (*ledgerv1.Budget, error)
+	listBudgets func(context.Context, *emptypb.Empty) (*ledgerv1.ListBudgetsResponse, error)
+	summary     func(context.Context, *ledgerv1.ReportSummaryRequest) (*ledgerv1.ReportSummaryResponse, error)
+	bulk        func(context.Context, *ledgerv1.ImportTransactionsRequest) (*ledgerv1.ImportTransactionsResponse, error)
+}
+
+func (f *fakeLedger) AddTransaction(ctx context.Context, req *ledgerv1.CreateTransactionRequest) (*ledgerv1.Transaction, error) {
+	return f.add(ctx, req)
+}
+func (f *fakeLedger) ListTransactions(ctx context.Context, req *emptypb.Empty) (*ledgerv1.ListTransactionsResponse, error) {
+	return f.listTx(ctx, req)
+}
+func (f *fakeLedger) SetBudget(ctx context.Context, req *ledgerv1.CreateBudgetRequest) (*ledgerv1.Budget, error) {
+	return f.set(ctx, req)
+}
+func (f *fakeLedger) ListBudgets(ctx context.Context, req *emptypb.Empty) (*ledgerv1.ListBudgetsResponse, error) {
+	return f.listBudgets(ctx, req)
+}
+func (f *fakeLedger) GetReportSummary(ctx context.Context, req *ledgerv1.ReportSummaryRequest) (*ledgerv1.ReportSummaryResponse, error) {
+	return f.summary(ctx, req)
+}
+func (f *fakeLedger) ImportTransactions(ctx context.Context, req *ledgerv1.ImportTransactionsRequest) (*ledgerv1.ImportTransactionsResponse, error) {
+	return f.bulk(ctx, req)
+}
+
+func postAPI(t *testing.T, handler http.HandlerFunc, url, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, url, bytes.NewReader([]byte(body)))
-	req.Header.Set("Content-Type", "application/json")
 	rr := httptest.NewRecorder()
-	handler.ServeHTTP(rr, req)
+	handler(rr, req)
 	return rr
 }
 
-type stubLedger struct {
-	summary service.ImportSummary
-	workers int
-	wait    bool
+func getAPI(t *testing.T, handler http.HandlerFunc, url string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, url, nil)
+	rr := httptest.NewRecorder()
+	handler(rr, req)
+	return rr
 }
 
-func (s *stubLedger) SetBudget(context.Context, service.Budget) error { return nil }
-
-func (s *stubLedger) ListBudgets(context.Context) ([]service.Budget, error) { return nil, nil }
-
-func (s *stubLedger) AddTransaction(context.Context, service.Transaction) (service.Transaction, error) {
-	return service.Transaction{}, nil
-}
-
-func (s *stubLedger) ListTransactions(context.Context) ([]service.Transaction, error) {
-	return nil, nil
-}
-
-func (s *stubLedger) ReportSummary(context.Context, time.Time, time.Time) (map[string]float64, error) {
-	return nil, nil
-}
-
-func (s *stubLedger) ImportTransactions(ctx context.Context, _ []service.Transaction, workers int) (service.ImportSummary, error) {
-	s.workers = workers
-	if s.wait {
-		<-ctx.Done()
-		return service.ImportSummary{}, ctx.Err()
+func assertAPIError(t *testing.T, rr *httptest.ResponseRecorder, status int, message string) {
+	t.Helper()
+	if rr.Code != status {
+		t.Fatalf("status %d, want %d, body %s", rr.Code, status, rr.Body.String())
 	}
-	return s.summary, nil
-}
-
-func newAPIServer(t *testing.T) *httptest.Server {
-	t.Helper()
-	h := New(svc)
-	mux := http.NewServeMux()
-	mux.HandleFunc("/api/transactions", h.Transactions)
-	mux.HandleFunc("/api/transactions/bulk", h.BulkTransactions)
-	mux.HandleFunc("/api/budgets", h.Budgets)
-	srv := httptest.NewServer(LogRequests(mux))
-	t.Cleanup(srv.Close)
-	return srv
-}
-
-func getJSON(t *testing.T, url string) *http.Response {
-	t.Helper()
-	resp, err := http.Get(url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return resp
-}
-
-func postJSON(t *testing.T, url string, payload any) *http.Response {
-	t.Helper()
-	body, err := json.Marshal(payload)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return postRaw(t, url, body)
-}
-
-func postRaw(t *testing.T, url string, body []byte) *http.Response {
-	t.Helper()
-	resp, err := http.Post(url, "application/json", bytes.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return resp
-}
-
-func assertStatus(t *testing.T, resp *http.Response, status int) {
-	t.Helper()
-	if resp.StatusCode != status {
-		body, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		t.Fatalf("status %d, want %d, body %s", resp.StatusCode, status, body)
-	}
-}
-
-func assertContentType(t *testing.T, resp *http.Response) {
-	t.Helper()
-	const want = "application/json; charset=utf-8"
-	if got := resp.Header.Get("Content-Type"); got != want {
-		t.Fatalf("Content-Type %q, want %q", got, want)
-	}
-}
-
-func readError(t *testing.T, resp *http.Response) string {
-	t.Helper()
-	defer resp.Body.Close()
 	var body errorBody
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+	if err := json.Unmarshal(rr.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	return body.Error
-}
-
-func decode(t *testing.T, resp *http.Response, dest any) {
-	t.Helper()
-	defer resp.Body.Close()
-	if err := json.NewDecoder(resp.Body).Decode(dest); err != nil {
-		t.Fatal(err)
+	if body.Error != message {
+		t.Fatalf("error %q, want %q", body.Error, message)
+	}
+	if got := rr.Header().Get("Content-Type"); got != "application/json; charset=utf-8" {
+		t.Fatalf("Content-Type %q", got)
 	}
 }

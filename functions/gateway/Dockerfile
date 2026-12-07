@@ -2,17 +2,10 @@ FROM golang:1.27.1-alpine AS builder
 
 WORKDIR /src
 
-COPY ledger/go.mod ledger/go.sum ./ledger/
-COPY gateway/go.mod gateway/go.sum ./gateway/
-
-WORKDIR /src/gateway
+COPY go.mod go.sum ./
 RUN go mod download
 
-WORKDIR /src
-COPY ledger ./ledger
-COPY gateway ./gateway
-
-WORKDIR /src/gateway
+COPY . .
 RUN CGO_ENABLED=0 go build -ldflags "-s -w" -o /out/gateway .
 
 FROM alpine:latest
