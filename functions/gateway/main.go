@@ -62,6 +62,8 @@ func main() {
 	apiMux := http.NewServeMux()
 	apiMux.HandleFunc("/api/transactions", h.Transactions)
 	apiMux.HandleFunc("/api/transactions/bulk", h.BulkTransactions)
+	apiMux.HandleFunc("/api/transactions/import", h.ImportCSV)
+	apiMux.HandleFunc("/api/transactions/export", h.ExportCSV)
 	apiMux.HandleFunc("/api/budgets", h.Budgets)
 	apiMux.HandleFunc("/api/reports/summary", h.Summary)
 	mux.Handle("/api/auth/", api.RequestTimeout(timeout)(authMux))

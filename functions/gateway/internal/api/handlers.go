@@ -170,11 +170,7 @@ func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {
 		writeRPCError(w, err, "report summary")
 		return
 	}
-	totals := resp.GetTotals()
-	if totals == nil {
-		totals = map[string]float64{}
-	}
-	writeJSON(w, http.StatusOK, totals)
+	writeJSON(w, http.StatusOK, reportFromProto(resp))
 }
 
 func writeRPCError(w http.ResponseWriter, err error, what string) {

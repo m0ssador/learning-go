@@ -18,3 +18,7 @@ func (e *ValidationError) Error() string {
 func invalid(msg string) error {
 	return &ValidationError{msg: msg}
 }
+
+func Invalid(msg string) error {
+	return invalid(msg)
+}

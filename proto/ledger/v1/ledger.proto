@@ -45,8 +45,16 @@ message ReportSummaryRequest {
   string to = 2;
 }
 
+message CategoryReport {
+  string category = 1;
+  double total = 2;
+  double limit = 3;
+  optional double percent = 4;
+}
+
 message ReportSummaryResponse {
-  map<string, double> totals = 1;
+  repeated CategoryReport categories = 1;
+  double total = 2;
 }
 
 message ImportTransactionsRequest {
@@ -65,6 +73,20 @@ message ImportTransactionsResponse {
   repeated ImportTransactionError errors = 3;
 }
 
+message ImportCSVRequest {
+  bytes content = 1;
+  int32 workers = 2;
+}
+
+message ExportCSVRequest {
+  string from = 1;
+  string to = 2;
+}
+
+message ExportCSVResponse {
+  bytes content = 1;
+}
+
 service LedgerService {
   rpc AddTransaction(CreateTransactionRequest) returns (Transaction);
   rpc ListTransactions(google.protobuf.Empty) returns (ListTransactionsResponse);
@@ -72,4 +94,6 @@ service LedgerService {
   rpc ListBudgets(google.protobuf.Empty) returns (ListBudgetsResponse);
   rpc GetReportSummary(ReportSummaryRequest) returns (ReportSummaryResponse);
   rpc ImportTransactions(ImportTransactionsRequest) returns (ImportTransactionsResponse);
+  rpc ImportTransactionsCSV(ImportCSVRequest) returns (ImportTransactionsResponse);
+  rpc ExportTransactionsCSV(ExportCSVRequest) returns (ExportCSVResponse);
 }

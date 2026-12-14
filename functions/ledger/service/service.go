@@ -13,8 +13,10 @@ type Service interface {
 	ListBudgets(ctx context.Context) ([]domain.Budget, error)
 	AddTransaction(ctx context.Context, tx domain.Transaction) (domain.Transaction, error)
 	ListTransactions(ctx context.Context) ([]domain.Transaction, error)
-	ReportSummary(ctx context.Context, from, to time.Time) (map[string]float64, error)
+	ReportSummary(ctx context.Context, from, to time.Time) (PeriodReport, error)
 	ImportTransactions(ctx context.Context, txs []domain.Transaction, workers int) (ImportSummary, error)
+	ImportCSV(ctx context.Context, content []byte, workers int) (ImportSummary, error)
+	ExportCSV(ctx context.Context, from, to time.Time) ([]byte, error)
 }
 
 type ledger struct {

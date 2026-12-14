@@ -76,14 +76,20 @@ func (s *Server) GetReportSummary(ctx context.Context, req *ledgerv1.ReportSumma
 	if err != nil || from.After(to) {
 		return nil, status.Error(codes.InvalidArgument, "invalid date")
 	}
-	totals, err := s.svc.ReportSummary(ctx, from, to)
+	report, err := s.svc.ReportSummary(ctx, from, to)
 	if err != nil {
 		return nil, statusErr(err)
 	}
-	if totals == nil {
-		totals = map[string]float64{}
+	categories := make([]*ledgerv1.CategoryReport, 0, len(report.Categories))
+	for _, item := range report.Categories {
+		categories = append(categories, &ledgerv1.CategoryReport{
+			Category: item.Category,
+			Total:    item.Total,
+			Limit:    item.Limit,
+			Percent:  item.Percent,
+		})
 	}
-	return &ledgerv1.ReportSummaryResponse{Totals: totals}, nil
+	return &ledgerv1.ReportSummaryResponse{Categories: categories, Total: report.Total}, nil
 }
 
 func (s *Server) ImportTransactions(ctx context.Context, req *ledgerv1.ImportTransactionsRequest) (*ledgerv1.ImportTransactionsResponse, error) {
@@ -100,6 +106,38 @@ func (s *Server) ImportTransactions(ctx context.Context, req *ledgerv1.ImportTra
 	if err != nil {
 		return nil, statusErr(err)
 	}
+	return importSummaryProto(summary), nil
+}
+
+func (s *Server) ImportTransactionsCSV(ctx context.Context, req *ledgerv1.ImportCSVRequest) (*ledgerv1.ImportTransactionsResponse, error) {
+	summary, err := s.svc.ImportCSV(ctx, req.GetContent(), int(req.GetWorkers()))
+	if err != nil {
+		return nil, statusErr(err)
+	}
+	return importSummaryProto(summary), nil
+}
+
+func (s *Server) ExportTransactionsCSV(ctx context.Context, req *ledgerv1.ExportCSVRequest) (*ledgerv1.ExportCSVResponse, error) {
+	var from, to time.Time
+	if req.GetFrom() != "" || req.GetTo() != "" {
+		var err error
+		from, err = time.Parse(time.DateOnly, req.GetFrom())
+		if err != nil {
+			return nil, status.Error(codes.InvalidArgument, "invalid date")
+		}
+		to, err = time.Parse(time.DateOnly, req.GetTo())
+		if err != nil || from.After(to) {
+			return nil, status.Error(codes.InvalidArgument, "invalid date")
+		}
+	}
+	content, err := s.svc.ExportCSV(ctx, from, to)
+	if err != nil {
+		return nil, statusErr(err)
+	}
+	return &ledgerv1.ExportCSVResponse{Content: content}, nil
+}
+
+func importSummaryProto(summary service.ImportSummary) *ledgerv1.ImportTransactionsResponse {
 	failures := make([]*ledgerv1.ImportTransactionError, 0, len(summary.Errors))
 	for _, item := range summary.Errors {
 		failures = append(failures, &ledgerv1.ImportTransactionError{
@@ -111,7 +149,7 @@ func (s *Server) ImportTransactions(ctx context.Context, req *ledgerv1.ImportTra
 		Accepted: int32(summary.Accepted),
 		Rejected: int32(summary.Rejected),
 		Errors:   failures,
-	}, nil
+	}
 }
 
 func transactionProto(tx service.Transaction) *ledgerv1.Transaction {

@@ -39,6 +39,18 @@ type BulkImportResponse struct {
 	Errors   []BulkImportError `json:"errors"`
 }
 
+type CategoryReportResponse struct {
+	Category string   `json:"category"`
+	Total    float64  `json:"total"`
+	Limit    float64  `json:"limit,omitempty"`
+	Percent  *float64 `json:"percent,omitempty"`
+}
+
+type ReportResponse struct {
+	Categories []CategoryReportResponse `json:"categories"`
+	Total      float64                  `json:"total"`
+}
+
 func (r CreateTransactionRequest) proto() *ledgerv1.CreateTransactionRequest {
 	return &ledgerv1.CreateTransactionRequest{
 		Amount:      r.Amount,
@@ -63,6 +75,23 @@ func transactionFromProto(tx *ledgerv1.Transaction) TransactionResponse {
 		Description: tx.GetDescription(),
 		Date:        tx.GetDate(),
 	}
+}
+
+func reportFromProto(resp *ledgerv1.ReportSummaryResponse) ReportResponse {
+	categories := make([]CategoryReportResponse, 0, len(resp.GetCategories()))
+	for _, item := range resp.GetCategories() {
+		row := CategoryReportResponse{
+			Category: item.GetCategory(),
+			Total:    item.GetTotal(),
+			Limit:    item.GetLimit(),
+		}
+		if item.Percent != nil {
+			percent := item.GetPercent()
+			row.Percent = &percent
+		}
+		categories = append(categories, row)
+	}
+	return ReportResponse{Categories: categories, Total: resp.GetTotal()}
 }
 
 func budgetFromProto(budget *ledgerv1.Budget) BudgetResponse {

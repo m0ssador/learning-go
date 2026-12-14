@@ -211,12 +211,36 @@ Gateway:
 
 # Итоговое домашнее задание
 
-Auth — отдельный процесс. `POST /api/auth/register` и `POST /api/auth/login` принимают `email` и `password` и возвращают JWT (HS256). Пароль в PostgreSQL хранится как bcrypt. Gateway проверяет заголовок `Authorization: Bearer` на остальных маршрутах `/api`. `GET /ping` открыт.
+## Реализация Auth
+
+Auth реализован в виде отдельного микросервиса. 
+
+`POST /api/auth/register` и `POST /api/auth/login` принимают `email` и `password` и возвращают JWT (HS256).
+
+Пароль в PostgreSQL хранится как bcrypt. 
+
+Gateway проверяет заголовок `Authorization: Bearer` на остальных маршрутах `/api`. `GET /ping` открыт.
 
 В логе Auth строка `Auth gRPC слушает :50052`. В логе Gateway строка `gRPC-клиент Auth: auth:50052`.
 
 ![alt text](docs/functions/image-33.png)
 
-Без токена `GET /api/transactions` отвечает `401` и `unauthorized`. Регистрация `report@example.com` — `201` и токен. Повтор того же email — `409` `email already registered`. Пароль короче 8 символов — `400`. Неверный пароль при логине — `401` `invalid credentials`. Логин с верным паролем — `200` и токен. С этим токеном список транзакций отвечает `200`.
+Без токена `GET /api/transactions` отвечает `401` и `unauthorized`. 
+
+Регистрация `report@example.com` — `201` и токен. 
+
+Повтор того же email — `409` `email already registered`. 
+
+Пароль короче 8 символов — `400`.
+
+Неверный пароль при логине — `401` `invalid credentials`. 
+
+Логин с верным паролем — `200` и токен. С этим токеном список транзакций отвечает `200`.
 
 ![alt text](docs/functions/image-34.png)
+
+## Swagger
+
+## Импорт и экспорт CSV
+
+## Отчёт за период

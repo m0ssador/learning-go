@@ -103,6 +103,44 @@ func TestBudgetsAPI(t *testing.T) {
 	})
 }
 
+func TestCSVHTTP(t *testing.T) {
+	fake := &fakeLedger{}
+	h := New(newGRPCServer(t, fake))
+
+	t.Run("import", func(t *testing.T) {
+		fake.importCSV = func(_ context.Context, req *ledgerv1.ImportCSVRequest) (*ledgerv1.ImportTransactionsResponse, error) {
+			if req.GetWorkers() != 2 || !bytes.Contains(req.GetContent(), []byte("еда")) {
+				t.Fatalf("req workers %d body %q", req.GetWorkers(), req.GetContent())
+			}
+			return &ledgerv1.ImportTransactionsResponse{Accepted: 1, Rejected: 0, Errors: nil}, nil
+		}
+		rr := postAPI(t, h.ImportCSV, "/api/transactions/import?workers=2", "amount,category,description,date\n450,еда,ланч,2025-09-10\n")
+		if rr.Code != http.StatusOK {
+			t.Fatalf("status %d %s", rr.Code, rr.Body.String())
+		}
+		var body BulkImportResponse
+		if err := json.Unmarshal(rr.Body.Bytes(), &body); err != nil || body.Accepted != 1 || len(body.Errors) != 0 {
+			t.Fatalf("body %s err %v", rr.Body.String(), err)
+		}
+	})
+
+	t.Run("export", func(t *testing.T) {
+		fake.exportCSV = func(_ context.Context, req *ledgerv1.ExportCSVRequest) (*ledgerv1.ExportCSVResponse, error) {
+			if req.GetFrom() != "2025-09-01" || req.GetTo() != "2025-09-30" {
+				t.Fatalf("range %s %s", req.GetFrom(), req.GetTo())
+			}
+			return &ledgerv1.ExportCSVResponse{Content: []byte("amount,category,description,date\n450,еда,ланч,2025-09-10\n")}, nil
+		}
+		rr := getAPI(t, h.ExportCSV, "/api/transactions/export?from=2025-09-01&to=2025-09-30")
+		if rr.Code != http.StatusOK || rr.Header().Get("Content-Type") != "text/csv; charset=utf-8" {
+			t.Fatalf("status %d type %q", rr.Code, rr.Header().Get("Content-Type"))
+		}
+		if !bytes.Contains(rr.Body.Bytes(), []byte("ланч")) {
+			t.Fatalf("body %s", rr.Body.String())
+		}
+	})
+}
+
 func TestBulkAndSummary(t *testing.T) {
 	fake := &fakeLedger{}
 	h := New(newGRPCServer(t, fake))
@@ -144,10 +182,19 @@ func TestBulkAndSummary(t *testing.T) {
 			if req.GetFrom() != "2025-09-01" || req.GetTo() != "2025-09-30" {
 				t.Fatalf("range %s %s", req.GetFrom(), req.GetTo())
 			}
-			return &ledgerv1.ReportSummaryResponse{Totals: map[string]float64{"еда": 450}}, nil
+			percent := 9.0
+			return &ledgerv1.ReportSummaryResponse{
+				Categories: []*ledgerv1.CategoryReport{{
+					Category: "еда",
+					Total:    450,
+					Limit:    5000,
+					Percent:  &percent,
+				}},
+				Total: 450,
+			}, nil
 		}
 		rr := getAPI(t, h.Summary, "/api/reports/summary?from=2025-09-01&to=2025-09-30")
-		if rr.Code != http.StatusOK || !bytes.Contains(rr.Body.Bytes(), []byte(`"еда":450`)) {
+		if rr.Code != http.StatusOK || !bytes.Contains(rr.Body.Bytes(), []byte(`"category":"еда"`)) || !bytes.Contains(rr.Body.Bytes(), []byte(`"percent":9`)) || !bytes.Contains(rr.Body.Bytes(), []byte(`"total":450`)) {
 			t.Fatalf("summary %d %s", rr.Code, rr.Body.String())
 		}
 	})
@@ -204,6 +251,8 @@ type fakeLedger struct {
 	listBudgets func(context.Context, *emptypb.Empty) (*ledgerv1.ListBudgetsResponse, error)
 	summary     func(context.Context, *ledgerv1.ReportSummaryRequest) (*ledgerv1.ReportSummaryResponse, error)
 	bulk        func(context.Context, *ledgerv1.ImportTransactionsRequest) (*ledgerv1.ImportTransactionsResponse, error)
+	importCSV   func(context.Context, *ledgerv1.ImportCSVRequest) (*ledgerv1.ImportTransactionsResponse, error)
+	exportCSV   func(context.Context, *ledgerv1.ExportCSVRequest) (*ledgerv1.ExportCSVResponse, error)
 }
 
 func (f *fakeLedger) AddTransaction(ctx context.Context, req *ledgerv1.CreateTransactionRequest) (*ledgerv1.Transaction, error) {
@@ -223,6 +272,12 @@ func (f *fakeLedger) GetReportSummary(ctx context.Context, req *ledgerv1.ReportS
 }
 func (f *fakeLedger) ImportTransactions(ctx context.Context, req *ledgerv1.ImportTransactionsRequest) (*ledgerv1.ImportTransactionsResponse, error) {
 	return f.bulk(ctx, req)
+}
+func (f *fakeLedger) ImportTransactionsCSV(ctx context.Context, req *ledgerv1.ImportCSVRequest) (*ledgerv1.ImportTransactionsResponse, error) {
+	return f.importCSV(ctx, req)
+}
+func (f *fakeLedger) ExportTransactionsCSV(ctx context.Context, req *ledgerv1.ExportCSVRequest) (*ledgerv1.ExportCSVResponse, error) {
+	return f.exportCSV(ctx, req)
 }
 
 func postAPI(t *testing.T, handler http.HandlerFunc, url, body string) *httptest.ResponseRecorder {

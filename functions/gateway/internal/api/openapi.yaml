@@ -183,6 +183,83 @@ paths:
           $ref: "#/components/responses/Timeout"
         "500":
           $ref: "#/components/responses/Internal"
+  /api/transactions/import:
+    post:
+      tags: [transactions]
+      summary: Импорт транзакций из CSV
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: workers
+          schema:
+            type: integer
+            minimum: 1
+            default: 4
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema:
+              type: string
+              format: binary
+            example: |
+              amount,category,description,date
+              450,еда,ланч,2025-09-10
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Импорт завершён. Код 200 сохраняется, если часть строк отклонена.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkImport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "504":
+          $ref: "#/components/responses/Timeout"
+        "500":
+          $ref: "#/components/responses/Internal"
+  /api/transactions/export:
+    get:
+      tags: [transactions]
+      summary: Экспорт транзакций в CSV
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: from
+          schema:
+            type: string
+            format: date
+        - in: query
+          name: to
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Файл CSV с заголовком amount,category,description,date
+          content:
+            text/csv:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "504":
+          $ref: "#/components/responses/Timeout"
+        "500":
+          $ref: "#/components/responses/Internal"
   /api/budgets:
     get:
       tags: [budgets]
@@ -236,7 +313,7 @@ paths:
   /api/reports/summary:
     get:
       tags: [reports]
-      summary: Суммы по категориям за период
+      summary: Отчёт за период
       security:
         - bearerAuth: []
       parameters:
@@ -256,17 +333,20 @@ paths:
             example: "2025-09-30"
       responses:
         "200":
-          description: Объект сумм. Ключ – категория, значение – сумма. Пустой период равен {}
+          description: Категории за период, процент лимита и общий итог. Пустой период возвращает categories равным [] и total равным 0
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties:
-                  type: number
-                  format: double
+                $ref: "#/components/schemas/Report"
               example:
-                еда: 450
-                транспорт: 89
+                categories:
+                  - category: еда
+                    total: 450
+                    limit: 5000
+                    percent: 9
+                  - category: транспорт
+                    total: 129
+                total: 579
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -353,6 +433,35 @@ components:
           format: double
         period:
           type: string
+    CategoryReport:
+      type: object
+      required: [category, total]
+      properties:
+        category:
+          type: string
+        total:
+          type: number
+          format: double
+        limit:
+          type: number
+          format: double
+          description: Лимит категории. Поле отсутствует, если бюджет не задан
+        percent:
+          type: number
+          format: double
+          description: Сумма за период, делённая на лимит и умноженная на 100, с округлением до сотых. Поле отсутствует, если бюджета нет
+    Report:
+      type: object
+      required: [categories, total]
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/CategoryReport"
+        total:
+          type: number
+          format: double
+          description: Сумма трат за период по всем категориям
     BulkImport:
       type: object
       required: [accepted, rejected, errors]
