@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"log"
 	"math"
 	"sort"
@@ -9,6 +11,7 @@ import (
 	"time"
 
 	"github.com/m0ssador/learning-go/services/ledger/internal/access"
+	"github.com/m0ssador/learning-go/services/ledger/internal/cache"
 	"github.com/m0ssador/learning-go/services/ledger/internal/domain"
 )
 
@@ -25,7 +28,10 @@ type PeriodReport struct {
 	Total      float64
 }
 
-const reportHeartbeat = 400 * time.Millisecond
+const (
+	reportHeartbeat = 400 * time.Millisecond
+	reportTTL       = 30 * time.Second
+)
 
 type categorySum struct {
 	userID   int64
@@ -34,10 +40,48 @@ type categorySum struct {
 	err      error
 }
 
+type storedReport struct {
+	UserID int64        `json:"user_id"`
+	Admin  bool         `json:"admin"`
+	Report PeriodReport `json:"report"`
+}
+
 func (s *ledger) ReportSummary(ctx context.Context, from, to time.Time) (PeriodReport, error) {
-	if _, err := access.From(ctx); err != nil {
+	actor, err := access.From(ctx)
+	if err != nil {
 		return PeriodReport{}, err
 	}
+	key := reportCacheKey(from, to)
+	if raw, ok, err := cache.Get(ctx, key); err != nil {
+		return PeriodReport{}, err
+	} else if ok {
+		var stored storedReport
+		if err := json.Unmarshal([]byte(raw), &stored); err == nil && stored.UserID == actor.UserID && stored.Admin == actor.Admin {
+			log.Printf("cache hit %s", key)
+			return stored.Report, nil
+		}
+	}
+	log.Printf("cache miss %s", key)
+
+	report, err := s.buildReport(ctx, from, to)
+	if err != nil {
+		return PeriodReport{}, err
+	}
+	raw, err := json.Marshal(storedReport{UserID: actor.UserID, Admin: actor.Admin, Report: report})
+	if err != nil {
+		return PeriodReport{}, err
+	}
+	if err := cache.Set(ctx, key, string(raw), reportTTL); err != nil {
+		return PeriodReport{}, err
+	}
+	return report, nil
+}
+
+func reportCacheKey(from, to time.Time) string {
+	return fmt.Sprintf("report:summary:%s:%s", from.Format(time.DateOnly), to.Format(time.DateOnly))
+}
+
+func (s *ledger) buildReport(ctx context.Context, from, to time.Time) (PeriodReport, error) {
 	stop := startReportHeartbeat(ctx)
 	defer stop()
 
