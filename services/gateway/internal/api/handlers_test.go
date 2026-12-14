@@ -16,7 +16,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	ledgerv1 "github.com/m0ssador/learning-go/functions/gateway/ledger/v1"
+	ledgerv1 "github.com/m0ssador/learning-go/services/gateway/ledger/v1"
 )
 
 func TestTransactionsAPI(t *testing.T) {

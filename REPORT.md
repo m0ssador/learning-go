@@ -7,7 +7,7 @@
 HTTP-шлюз. `GET /ping` отвечает `pong` со статусом 200.
 
 ```powershell
-cd functions/gateway
+cd services/gateway
 go run .
 ```
 
@@ -30,7 +30,7 @@ curl.exe http://localhost:8080/ping
 Бизнес-логика (финансовые транзакции).
 
 ```powershell
-cd functions/ledger
+cd services/ledger
 go run ./cmd/ledger
 ```
 
@@ -97,7 +97,7 @@ Gateway. Покрытие `internal/api` — 82.0%, по модулю вмест
 
 Ledger пишет бюджеты и расходы в PostgreSQL.
 
-Миграции Goose лежат в `functions/ledger/migrations`: таблицы `budgets` и `expenses`.
+Миграции Goose лежат в `services/ledger/migrations`: таблицы `budgets` и `expenses`.
 
 Подключение идёт через `sql.Open("pgx", dsn)` и `Ping`.
 
@@ -181,7 +181,7 @@ Gateway:
 
 # Домашнее задание 11
 
-`functions/gateway/Dockerfile` и `functions/ledger/Dockerfile` собирают бинарник в два этапа. Сборка запускается командой: `CGO_ENABLED=0 go build -ldflags "-s -w"`.
+`services/gateway/Dockerfile` и `services/ledger/Dockerfile` собирают бинарник в два этапа. Сборка запускается командой: `CGO_ENABLED=0 go build -ldflags "-s -w"`.
 
 `docker-compose.yml` поднимает Postgres 18, Redis и Gateway. Redis добавлен отдельно: `app.New` при старте делает `Ping` и без Redis процесс завершается. Gateway проверяется командой `wget -qO- http://localhost:8080/ping`.
 
@@ -197,7 +197,7 @@ Gateway:
 
 `proto/ledger/v1/ledger.proto` описывает `Transaction`, `Budget`, запросы создания, списки, `ReportSummaryRequest`/`ReportSummaryResponse` и сервис `LedgerService`. 
 
-Пакетный импорт вынесен в `ImportTransactions`, конвейер воркеров остаётся в Ledger. `make proto` генерирует код в `functions/ledger/ledger/v1` и `functions/gateway/ledger/v1`. 
+Пакетный импорт вынесен в `ImportTransactions`, конвейер воркеров остаётся в Ledger. `make proto` генерирует код в `services/ledger/ledger/v1` и `services/gateway/ledger/v1`. 
 
 Gateway этот пакет импортирует локально и больше не тянет модуль Ledger.
 

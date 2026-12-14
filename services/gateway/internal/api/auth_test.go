@@ -15,7 +15,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 
-	authv1 "github.com/m0ssador/learning-go/functions/gateway/auth/v1"
+	authv1 "github.com/m0ssador/learning-go/services/gateway/auth/v1"
 )
 
 func TestAuthHTTP(t *testing.T) {

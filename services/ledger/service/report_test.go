@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/m0ssador/learning-go/functions/ledger/internal/domain"
-	"github.com/m0ssador/learning-go/functions/ledger/service"
+	"github.com/m0ssador/learning-go/services/ledger/internal/domain"
+	"github.com/m0ssador/learning-go/services/ledger/service"
 )
 
 type sumExpenses struct {

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/m0ssador/learning-go/functions/ledger/internal/domain"
+	"github.com/m0ssador/learning-go/services/ledger/internal/domain"
 )
 
 func LoadBudgets(ctx context.Context, svc Service, r io.Reader) error {

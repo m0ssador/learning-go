@@ -9,9 +9,9 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
-	authv1 "github.com/m0ssador/learning-go/functions/gateway/auth/v1"
-	"github.com/m0ssador/learning-go/functions/gateway/internal/api"
-	ledgerv1 "github.com/m0ssador/learning-go/functions/gateway/ledger/v1"
+	authv1 "github.com/m0ssador/learning-go/services/gateway/auth/v1"
+	"github.com/m0ssador/learning-go/services/gateway/internal/api"
+	ledgerv1 "github.com/m0ssador/learning-go/services/gateway/ledger/v1"
 )
 
 func main() {

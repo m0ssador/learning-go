@@ -1,6 +1,6 @@
 package api
 
-import ledgerv1 "github.com/m0ssador/learning-go/functions/gateway/ledger/v1"
+import ledgerv1 "github.com/m0ssador/learning-go/services/gateway/ledger/v1"
 
 type CreateTransactionRequest struct {
 	Amount      float64 `json:"amount"`

@@ -1,4 +1,4 @@
-module github.com/m0ssador/learning-go/functions/auth
+module github.com/m0ssador/learning-go/services/auth
 
 go 1.27.1
 

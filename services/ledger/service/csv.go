@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/m0ssador/learning-go/functions/ledger/internal/domain"
+	"github.com/m0ssador/learning-go/services/ledger/internal/domain"
 )
 
 func (s *ledger) ImportCSV(ctx context.Context, content []byte, workers int) (ImportSummary, error) {

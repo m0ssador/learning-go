@@ -8,9 +8,9 @@ import (
 
 	"google.golang.org/grpc"
 
-	"github.com/m0ssador/learning-go/functions/auth/app"
-	authv1 "github.com/m0ssador/learning-go/functions/auth/auth/v1"
-	"github.com/m0ssador/learning-go/functions/auth/internal/grpcapi"
+	"github.com/m0ssador/learning-go/services/auth/app"
+	authv1 "github.com/m0ssador/learning-go/services/auth/auth/v1"
+	"github.com/m0ssador/learning-go/services/auth/internal/grpcapi"
 )
 
 func main() {

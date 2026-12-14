@@ -9,7 +9,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
-	"github.com/m0ssador/learning-go/functions/ledger/internal/access"
+	"github.com/m0ssador/learning-go/services/ledger/internal/access"
 )
 
 func RequireActor(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {

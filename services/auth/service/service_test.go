@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/m0ssador/learning-go/functions/auth/internal/domain"
+	"github.com/m0ssador/learning-go/services/auth/internal/domain"
 )
 
 func TestRegisterAndLogin(t *testing.T) {

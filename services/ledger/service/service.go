@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/m0ssador/learning-go/functions/ledger/internal/access"
-	"github.com/m0ssador/learning-go/functions/ledger/internal/domain"
+	"github.com/m0ssador/learning-go/services/ledger/internal/access"
+	"github.com/m0ssador/learning-go/services/ledger/internal/domain"
 )
 
 type Service interface {

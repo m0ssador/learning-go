@@ -6,7 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/m0ssador/learning-go/functions/ledger/internal/access"
+	"github.com/m0ssador/learning-go/services/ledger/internal/access"
 )
 
 const DefaultImportWorkers = 4

@@ -7,9 +7,9 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	authv1 "github.com/m0ssador/learning-go/functions/auth/auth/v1"
-	"github.com/m0ssador/learning-go/functions/auth/internal/domain"
-	"github.com/m0ssador/learning-go/functions/auth/service"
+	authv1 "github.com/m0ssador/learning-go/services/auth/auth/v1"
+	"github.com/m0ssador/learning-go/services/auth/internal/domain"
+	"github.com/m0ssador/learning-go/services/auth/service"
 )
 
 type Server struct {

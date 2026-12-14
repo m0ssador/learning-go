@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	authv1 "github.com/m0ssador/learning-go/functions/gateway/auth/v1"
+	authv1 "github.com/m0ssador/learning-go/services/gateway/auth/v1"
 )
 
 type AuthHandler struct {

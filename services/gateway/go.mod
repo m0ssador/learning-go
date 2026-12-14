@@ -1,4 +1,4 @@
-module github.com/m0ssador/learning-go/functions/gateway
+module github.com/m0ssador/learning-go/services/gateway
 
 go 1.27.1
 

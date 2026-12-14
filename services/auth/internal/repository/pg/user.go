@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/m0ssador/learning-go/functions/auth/internal/domain"
+	"github.com/m0ssador/learning-go/services/auth/internal/domain"
 )
 
 type UserRepository struct {

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/m0ssador/learning-go/functions/ledger/internal/access"
-	"github.com/m0ssador/learning-go/functions/ledger/internal/domain"
-	"github.com/m0ssador/learning-go/functions/ledger/service"
+	"github.com/m0ssador/learning-go/services/ledger/internal/access"
+	"github.com/m0ssador/learning-go/services/ledger/internal/domain"
+	"github.com/m0ssador/learning-go/services/ledger/service"
 )
 
 func userCtx() context.Context {

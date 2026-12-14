@@ -1,4 +1,4 @@
-module github.com/m0ssador/learning-go/functions/ledger
+module github.com/m0ssador/learning-go/services/ledger
 
 go 1.27.1
 

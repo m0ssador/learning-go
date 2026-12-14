@@ -7,9 +7,9 @@ import (
 	"log"
 	"time"
 
-	"github.com/m0ssador/learning-go/functions/ledger/internal/access"
-	"github.com/m0ssador/learning-go/functions/ledger/internal/cache"
-	"github.com/m0ssador/learning-go/functions/ledger/internal/domain"
+	"github.com/m0ssador/learning-go/services/ledger/internal/access"
+	"github.com/m0ssador/learning-go/services/ledger/internal/cache"
+	"github.com/m0ssador/learning-go/services/ledger/internal/domain"
 )
 
 const reportTTL = 30 * time.Second

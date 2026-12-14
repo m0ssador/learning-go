@@ -26,7 +26,7 @@ services:
       retries: 12
 
   ledger:
-    build: ./functions/ledger
+    build: ./services/ledger
     ports:
       - "50051:5000"
     environment:
@@ -40,7 +40,7 @@ services:
         condition: service_healthy
 
   auth:
-    build: ./functions/auth
+    build: ./services/auth
     ports:
       - "50052:5000"
     environment:
@@ -53,7 +53,7 @@ services:
         condition: service_healthy
 
   gateway:
-    build: ./functions/gateway
+    build: ./services/gateway
     ports:
       - "${GATEWAY_PORT:-8080}:5000"
     environment:

@@ -7,10 +7,10 @@ import (
 	"os"
 	"time"
 
-	"github.com/m0ssador/learning-go/functions/auth/internal/db"
-	"github.com/m0ssador/learning-go/functions/auth/internal/repository/pg"
-	"github.com/m0ssador/learning-go/functions/auth/internal/token"
-	"github.com/m0ssador/learning-go/functions/auth/service"
+	"github.com/m0ssador/learning-go/services/auth/internal/db"
+	"github.com/m0ssador/learning-go/services/auth/internal/repository/pg"
+	"github.com/m0ssador/learning-go/services/auth/internal/token"
+	"github.com/m0ssador/learning-go/services/auth/service"
 )
 
 func New(ctx context.Context) (service.Service, func() error, error) {

@@ -22,30 +22,30 @@ PostgreSQL хранит бюджеты, расходы и учётные зап�
 
 ## Архитектура
 
-Зависимости учёта направлены к домену. Пакет `functions/ledger/internal/domain` задаёт сущности `Budget` и `Transaction`, их проверку `Validate` и интерфейсы хранилищ. Бюджет сохраняется, читается по категории и списком. Расход добавляется, читается списком, суммируется по категории и собирается в сводку за период. Доменный пакет не обращается ни к SQL, ни к HTTP.
+Зависимости учёта направлены к домену. Пакет `services/ledger/internal/domain` задаёт сущности `Budget` и `Transaction`, их проверку `Validate` и интерфейсы хранилищ. Бюджет сохраняется, читается по категории и списком. Расход добавляется, читается списком, суммируется по категории и собирается в сводку за период. Доменный пакет не обращается ни к SQL, ни к HTTP.
 
-Пакет `functions/ledger/internal/repository/pg` выполняет эти операции в PostgreSQL. Пакет `internal/repository/cached` держит список бюджетов в Redis 30 секунд и удаляет ключ `budgets:all` после сохранения бюджета. Пакет `functions/ledger/service` проверяет сущность и правило лимита. Если для категории задан лимит и уже потраченная сумма вместе с новой транзакцией превышает его, `AddTransaction` возвращает ошибку `budget exceeded`, и запись не создаётся. При отсутствии бюджета на категорию транзакция допускается. Сервис обращается к базе только через интерфейсы домена.
+Пакет `services/ledger/internal/repository/pg` выполняет эти операции в PostgreSQL. Пакет `internal/repository/cached` держит список бюджетов в Redis 30 секунд и удаляет ключ `budgets:all` после сохранения бюджета. Пакет `services/ledger/service` проверяет сущность и правило лимита. Если для категории задан лимит и уже потраченная сумма вместе с новой транзакцией превышает его, `AddTransaction` возвращает ошибку `budget exceeded`, и запись не создаётся. При отсутствии бюджета на категорию транзакция допускается. Сервис обращается к базе только через интерфейсы домена.
 
-Фабрика `app.New` в `functions/ledger/app` читает `DATABASE_URL` либо набор `DB_*`, открывает PostgreSQL, вызывает `PingContext`, подключает Redis и возвращает сервис вместе с функцией закрытия. Миграции фабрика не применяет. Пакеты `service` и `app` лежат вне `internal`, поскольку их вызывает процесс учёта.
+Фабрика `app.New` в `services/ledger/app` читает `DATABASE_URL` либо набор `DB_*`, открывает PostgreSQL, вызывает `PingContext`, подключает Redis и возвращает сервис вместе с функцией закрытия. Миграции фабрика не применяет. Пакеты `service` и `app` лежат вне `internal`, поскольку их вызывает процесс учёта.
 
 Контракт учёта записан в `proto/ledger/v1/ledger.proto`, пакет `ledger.v1`. Сообщения повторяют домен: `Transaction` (`id`, `amount`, `category`, `description`, `date`) и `Budget` (`category`, `limit`, `period`). Служба `LedgerService` содержит методы `AddTransaction`, `ListTransactions`, `SetBudget`, `ListBudgets` и `GetReportSummary`. Пакетный импорт выделен в метод `ImportTransactions`, чтобы конвейер обработчиков остался внутри учёта. Команда `make proto` порождает код в модулях учёта и шлюза. Каждый модуль импортирует собственную копию пакета `ledger/v1`.
 
 ```text
 protoc -I ./proto \
-  --go_out=./functions/ledger --go_opt=paths=source_relative \
-  --go-grpc_out=./functions/ledger --go-grpc_opt=paths=source_relative \
+  --go_out=./services/ledger --go_opt=paths=source_relative \
+  --go-grpc_out=./services/ledger --go-grpc_opt=paths=source_relative \
   proto/ledger/v1/ledger.proto
 protoc -I ./proto \
-  --go_out=./functions/gateway --go_opt=paths=source_relative \
-  --go-grpc_out=./functions/gateway --go-grpc_opt=paths=source_relative \
+  --go_out=./services/gateway --go_opt=paths=source_relative \
+  --go-grpc_out=./services/gateway --go-grpc_opt=paths=source_relative \
   proto/ledger/v1/ledger.proto
 ```
 
-Те же команды для `proto/auth/v1/auth.proto` записывают код в `functions/auth` и `functions/gateway`. Плагины генерации устанавливаются так: `go install google.golang.org/protobuf/cmd/protoc-gen-go@latest` и `go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest`.
+Те же команды для `proto/auth/v1/auth.proto` записывают код в `services/auth` и `services/gateway`. Плагины генерации устанавливаются так: `go install google.golang.org/protobuf/cmd/protoc-gen-go@latest` и `go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest`.
 
-Процесс учёта (`functions/ledger/cmd/server`) вызывает `app.New` и слушает gRPC на адресе `LEDGER_LISTEN_ADDR`. По умолчанию это `:50051`, то есть все сетевые интерфейсы, порт 50051. Некорректные данные отображаются в код `InvalidArgument`, превышение бюджета – в `FailedPrecondition` с текстом `budget exceeded`, истечение срока запроса – в `DeadlineExceeded`, прочие сбои – в `Internal`.
+Процесс учёта (`services/ledger/cmd/server`) вызывает `app.New` и слушает gRPC на адресе `LEDGER_LISTEN_ADDR`. По умолчанию это `:50051`, то есть все сетевые интерфейсы, порт 50051. Некорректные данные отображаются в код `InvalidArgument`, превышение бюджета – в `FailedPrecondition` с текстом `budget exceeded`, истечение срока запроса – в `DeadlineExceeded`, прочие сбои – в `Internal`.
 
-Служба аутентификации (`functions/auth`) хранит пользователей в таблице `users`. Контракт `proto/auth/v1/auth.proto` содержит методы `Register` и `Login`. Срок маркера задаёт `JWT_TTL` и по умолчанию равен 24 часам. Подпись проверяется общим секретом `JWT_SECRET`. Процесс слушает `AUTH_LISTEN_ADDR`, по умолчанию `:50052`.
+Служба аутентификации (`services/auth`) хранит пользователей в таблице `users`. Контракт `proto/auth/v1/auth.proto` содержит методы `Register` и `Login`. Срок маркера задаёт `JWT_TTL` и по умолчанию равен 24 часам. Подпись проверяется общим секретом `JWT_SECRET`. Процесс слушает `AUTH_LISTEN_ADDR`, по умолчанию `:50052`.
 
 Шлюз при старте создаёт клиенты `grpc.NewClient` по адресам `LEDGER_ADDR` и `AUTH_ADDR`. В сети Docker Compose это `ledger:50051` и `auth:50052`, при локальном запуске – `localhost:50051` и `localhost:50052`. Маршруты `POST /api/auth/register` и `POST /api/auth/login` обращаются к службе аутентификации и сами маркер не требуют. Остальные маршруты `/api` проходят проверку `RequireJWT`: заголовок `Authorization: Bearer <token>`, алгоритм HS256 и неистёкшее поле `exp`. При отсутствии или неверности маркера шлюз отвечает `401` и телом `{"error":"unauthorized"}`. Маршрут `GET /ping` остаётся открытым и отвечает текстом `pong`.
 
@@ -55,7 +55,7 @@ protoc -I ./proto \
 
 База по умолчанию называется `cashapp`. Строка подключения берётся из `DATABASE_URL`. Если переменная пуста, учётный сервис собирает её из `DB_HOST` (`localhost`), `DB_PORT` (`5432`), `DB_USER` (`postgres`), `DB_PASS` (`postgres`) и `DB_NAME` (`cashapp`) с параметром `sslmode=disable`. Для Redis используются `REDIS_ADDR` (`localhost:6379`), `REDIS_DB` (`0`) и пустой `REDIS_PASSWORD`.
 
-Миграции учёта лежат в `functions/ledger/migrations`. Миграция таблицы `users` лежит в `functions/auth/migrations` и применяется в отдельную таблицу версий `goose_auth_version`, чтобы номера версий двух наборов не пересекались. Пул соединений учёта ограничен десятью открытыми соединениями, пятью простаивающими, а предельный возраст соединения составляет 30 минут.
+Миграции учёта лежат в `services/ledger/migrations`. Миграция таблицы `users` лежит в `services/auth/migrations` и применяется в отдельную таблицу версий `goose_auth_version`, чтобы номера версий двух наборов не пересекались. Пул соединений учёта ограничен десятью открытыми соединениями, пятью простаивающими, а предельный возраст соединения составляет 30 минут.
 
 На машине разработчика порт 5432 занят локальным PostgreSQL, поэтому Compose публикует базу на `127.0.0.1:5434`. Redis внутри сети Compose доступен как `redis:6379` и наружу не публикуется.
 
@@ -88,13 +88,13 @@ curl.exe -X POST http://127.0.0.1:8080/api/auth/register -H "Content-Type: appli
 curl.exe http://127.0.0.1:8080/api/transactions -H "Authorization: Bearer <token>"
 ```
 
-`make migrate-up` читает `DATABASE_URL` из `.env` и последовательно применяет каталоги `functions/ledger/migrations` и `functions/auth/migrations`. К этому моменту база должна слушать опубликованный порт. Практически это означает `docker compose up -d db`, ожидание состояния `healthy`, затем `make migrate-up` и `make compose-up`. Последняя цель поднимает `db`, `redis`, `ledger`, `auth` и `gateway`.
+`make migrate-up` читает `DATABASE_URL` из `.env` и последовательно применяет каталоги `services/ledger/migrations` и `services/auth/migrations`. К этому моменту база должна слушать опубликованный порт. Практически это означает `docker compose up -d db`, ожидание состояния `healthy`, затем `make migrate-up` и `make compose-up`. Последняя цель поднимает `db`, `redis`, `ledger`, `auth` и `gateway`.
 
 Остальные цели `Makefile` таковы. `make build` собирает три исполняемых файла в каталог `bin/`. `make test` запускает `go test ./...` в каждом модуле. `make migrate-down` откатывает миграции аутентификации и затем миграции учёта. `make compose-down` останавливает стенд. `make logs` показывает поток журналов шлюза и базы. `make proto` повторяет команды `protoc`, приведённые выше.
 
 Шлюз слушает `:8080`. Описание интерфейса в формате OpenAPI отдаётся по адресу `GET /openapi.yaml`, Swagger UI – по адресу `http://127.0.0.1:8080/swagger/`.
 
-Отдельный демонстрационный сценарий учёта запускается из каталога `functions/ledger` командой `go run ./cmd/ledger`. Он подключается к PostgreSQL и Redis и читает файл `budgets.json`.
+Отдельный демонстрационный сценарий учёта запускается из каталога `services/ledger` командой `go run ./cmd/ledger`. Он подключается к PostgreSQL и Redis и читает файл `budgets.json`.
 
 Сервер учёта запускается как `go run ./cmd/server`.
 
@@ -189,7 +189,7 @@ curl.exe "http://127.0.0.1:8080/api/reports/summary?from=2025-09-01&to=2025-09-3
 
 ## Развёртывание
 
-Файлы `functions/gateway/Dockerfile`, `functions/ledger/Dockerfile` и `functions/auth/Dockerfile` собирают статичные исполняемые файлы в два этапа: образ `golang:1.27.1-alpine`, затем `alpine:latest`. В `go.mod` указан Go 1.27.1, поэтому образ 1.24 не подходит. Сборка идёт с `CGO_ENABLED=0` и `-ldflags "-s -w"`. Контекст шлюза – каталог `functions/gateway`, контекст учёта – `functions/ledger`, контекст аутентификации – `functions/auth`. Учёт и аутентификация собирают `./cmd/server`.
+Файлы `services/gateway/Dockerfile`, `services/ledger/Dockerfile` и `services/auth/Dockerfile` собирают статичные исполняемые файлы в два этапа: образ `golang:1.27.1-alpine`, затем `alpine:latest`. В `go.mod` указан Go 1.27.1, поэтому образ 1.24 не подходит. Сборка идёт с `CGO_ENABLED=0` и `-ldflags "-s -w"`. Контекст шлюза – каталог `services/gateway`, контекст учёта – `services/ledger`, контекст аутентификации – `services/auth`. Учёт и аутентификация собирают `./cmd/server`.
 
 `docker-compose.yml` поднимает `db` (PostgreSQL 18, база `cashapp`, том `ledger_pg` смонтирован в `/var/lib/postgresql`, проверка `pg_isready`), `redis`, `ledger`, `auth` и `gateway`. Redis необходим, потому что `app.New` в учёте при старте вызывает `Ping`. Порты 50051 и 50052 наружу не публикуются. Поскольку порт 5432 на хосте занят, Compose публикует базу как `${DB_PUBLISH_PORT:-5434}`. Шлюз публикует `${GATEWAY_PORT:-8080}:8080`, получает `LEDGER_ADDR=ledger:50051` и `AUTH_ADDR=auth:50052` и проверяет доступность командой `wget -qO- http://localhost:8080/ping`. Порт 8080 на хосте должен быть свободен.
 
@@ -203,11 +203,11 @@ docker compose ps db
 После состояния `healthy` применяются миграции на опубликованный порт:
 
 ```powershell
-cd functions/ledger
+cd services/ledger
 $env:DATABASE_URL = "postgres://postgres:postgres@127.0.0.1:5434/cashapp?sslmode=disable"
 goose -dir ./migrations postgres $env:DATABASE_URL up
 cd ..\..
-goose -dir functions/auth/migrations -table goose_auth_version postgres $env:DATABASE_URL up
+goose -dir services/auth/migrations -table goose_auth_version postgres $env:DATABASE_URL up
 ```
 
 Затем поднимаются остальные процессы:
@@ -223,11 +223,11 @@ docker compose ps
 
 Проверка с хоста повторяет регистрацию и вызовы с заголовком `Authorization`, приведённые в разделе о запуске. Проверка из контейнера шлюза: `docker compose exec gateway wget -qO- http://localhost:8080/ping`. Остановка без удаления данных: `docker compose stop`. Остановка с удалением тома базы: `docker compose down -v`.
 
-Пошаговый перечень команд для виртуальной машины записан в `functions/gateway/README_DEPLOY.md`.
+Пошаговый перечень команд для виртуальной машины записан в `services/gateway/README_DEPLOY.md`.
 
 ## Проверка тестами
 
-Команды выполняются из каталога соответствующего модуля: `functions/ledger`, `functions/gateway` или `functions/auth`. Проверки, которым нужна база или Redis, требуют `DATABASE_URL` и `REDIS_ADDR` и пропускаются, если строка подключения не задана.
+Команды выполняются из каталога соответствующего модуля: `services/ledger`, `services/gateway` или `services/auth`. Проверки, которым нужна база или Redis, требуют `DATABASE_URL` и `REDIS_ADDR` и пропускаются, если строка подключения не задана.
 
 ```powershell
 go test ./... -race

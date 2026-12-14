@@ -6,11 +6,11 @@ import (
 	"errors"
 	"log"
 
-	"github.com/m0ssador/learning-go/functions/ledger/internal/cache"
-	"github.com/m0ssador/learning-go/functions/ledger/internal/db"
-	"github.com/m0ssador/learning-go/functions/ledger/internal/repository/cached"
-	"github.com/m0ssador/learning-go/functions/ledger/internal/repository/pg"
-	"github.com/m0ssador/learning-go/functions/ledger/service"
+	"github.com/m0ssador/learning-go/services/ledger/internal/cache"
+	"github.com/m0ssador/learning-go/services/ledger/internal/db"
+	"github.com/m0ssador/learning-go/services/ledger/internal/repository/cached"
+	"github.com/m0ssador/learning-go/services/ledger/internal/repository/pg"
+	"github.com/m0ssador/learning-go/services/ledger/service"
 )
 
 var sqlDB *sql.DB

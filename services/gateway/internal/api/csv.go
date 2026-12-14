@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	ledgerv1 "github.com/m0ssador/learning-go/functions/gateway/ledger/v1"
+	ledgerv1 "github.com/m0ssador/learning-go/services/gateway/ledger/v1"
 )
 
 const maxCSVBytes = 1 << 20

@@ -8,9 +8,9 @@ import (
 
 	"google.golang.org/grpc"
 
-	"github.com/m0ssador/learning-go/functions/ledger/app"
-	"github.com/m0ssador/learning-go/functions/ledger/internal/grpcapi"
-	ledgerv1 "github.com/m0ssador/learning-go/functions/ledger/ledger/v1"
+	"github.com/m0ssador/learning-go/services/ledger/app"
+	"github.com/m0ssador/learning-go/services/ledger/internal/grpcapi"
+	ledgerv1 "github.com/m0ssador/learning-go/services/ledger/ledger/v1"
 )
 
 func main() {
