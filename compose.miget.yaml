@@ -10,6 +10,8 @@ services:
     environment:
       DATABASE_URL: ${{db.url}}
       REDIS_URL: ${{redis.url}}
+      REDIS_ADDR: ${{redis.host}}:${{redis.port}}
+      REDIS_PASSWORD: ${{redis.password}}
 
   auth:
     x-miget:
