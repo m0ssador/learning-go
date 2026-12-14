@@ -191,6 +191,10 @@ func writeRPCError(w http.ResponseWriter, err error, what string) {
 	switch st.Code() {
 	case codes.InvalidArgument:
 		writeError(w, http.StatusBadRequest, st.Message())
+	case codes.Unauthenticated:
+		writeError(w, http.StatusUnauthorized, st.Message())
+	case codes.AlreadyExists:
+		writeError(w, http.StatusConflict, st.Message())
 	case codes.FailedPrecondition, codes.Aborted:
 		writeError(w, http.StatusConflict, "budget exceeded")
 	case codes.DeadlineExceeded, codes.Canceled:

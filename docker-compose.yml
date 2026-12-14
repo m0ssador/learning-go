@@ -37,17 +37,32 @@ services:
       redis:
         condition: service_healthy
 
+  auth:
+    build: ./functions/auth
+    environment:
+      DATABASE_URL: ${COMPOSE_DATABASE_URL:-postgres://postgres:postgres@db:5432/cashapp?sslmode=disable}
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
+      JWT_TTL: ${JWT_TTL:-24h}
+      AUTH_LISTEN_ADDR: ${AUTH_LISTEN_ADDR:-:50052}
+    depends_on:
+      db:
+        condition: service_healthy
+
   gateway:
     build: ./functions/gateway
     ports:
       - "${GATEWAY_PORT:-8080}:8080"
     environment:
       LEDGER_ADDR: ${LEDGER_ADDR:-ledger:50051}
+      AUTH_ADDR: ${AUTH_ADDR:-auth:50052}
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
       REQUEST_TIMEOUT: ${REQUEST_TIMEOUT:-2s}
     depends_on:
       db:
         condition: service_healthy
       ledger:
+        condition: service_started
+      auth:
         condition: service_started
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8080/ping"]

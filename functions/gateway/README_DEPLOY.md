@@ -25,7 +25,7 @@ git clone https://github.com/m0ssador/learning-go.git cashapp && cd cashapp
 cp .env.example .env
 ```
 
-В `.env` оставить `LEDGER_ADDR=ledger:50051`, `COMPOSE_DATABASE_URL=postgres://postgres:postgres@db:5432/cashapp?sslmode=disable`, `DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5434/cashapp?sslmode=disable`. `GATEWAY_PORT=8080`. Goose на хосте ходит в опубликованный порт базы `5434`, сервисы внутри сети ходят в `db:5432`.
+В `.env` оставить `LEDGER_ADDR=ledger:50051`, `AUTH_ADDR=auth:50052`, `JWT_SECRET` (один и тот же для Auth и Gateway), `COMPOSE_DATABASE_URL=postgres://postgres:postgres@db:5432/cashapp?sslmode=disable`, `DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5434/cashapp?sslmode=disable`. `GATEWAY_PORT=8080`. Goose на хосте ходит в опубликованный порт базы `5434`, сервисы внутри сети ходят в `db:5432`.
 
 Если включён UFW:
 
@@ -46,13 +46,14 @@ make migrate-up
 Сервисы:
 
 ```bash
-docker compose up -d ledger gateway
+docker compose up -d auth ledger gateway
 docker compose ps
 ```
 
-Проверка снаружи:
+Проверка снаружи. `ping` открыт. Остальные `/api` требуют токен:
 
 ```bash
 curl http://<VM_IP>:8080/ping
-curl http://<VM_IP>:8080/api/transactions
+curl -X POST http://<VM_IP>:8080/api/auth/login -H "Content-Type: application/json" -d "{\"email\":\"ada@example.com\",\"password\":\"password1\"}"
+curl http://<VM_IP>:8080/api/transactions -H "Authorization: Bearer <token>"
 ```
