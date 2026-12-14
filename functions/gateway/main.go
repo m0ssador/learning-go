@@ -66,6 +66,7 @@ func main() {
 	apiMux.HandleFunc("/api/reports/summary", h.Summary)
 	mux.Handle("/api/auth/", api.RequestTimeout(timeout)(authMux))
 	mux.Handle("/api/", api.RequestTimeout(timeout)(api.RequireJWT([]byte(secret))(apiMux)))
+	api.MountSwagger(mux)
 
 	listen := ":8080"
 	log.Printf("Gateway listening on %s", listen)
