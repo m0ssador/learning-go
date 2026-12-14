@@ -1,0 +1,38 @@
+services:
+  gateway:
+    x-miget:
+      size: free
+
+  ledger:
+    x-miget:
+      size: free
+      private: true
+    environment:
+      DATABASE_URL: ${{db.url}}
+      REDIS_URL: ${{redis.url}}
+
+  auth:
+    x-miget:
+      size: free
+      private: true
+    environment:
+      DATABASE_URL: ${{db.url}}
+
+  db:
+    x-miget:
+      managed: postgres
+      size: free
+      storage: "1Gi"
+      private: true
+
+  redis:
+    x-miget:
+      managed: valkey
+      size: free
+      private: true
+
+volumes:
+  ledger_pg:
+    x-miget:
+      size: "1024"
+      type: RWO

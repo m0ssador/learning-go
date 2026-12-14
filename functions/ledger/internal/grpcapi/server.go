@@ -87,6 +87,7 @@ func (s *Server) GetReportSummary(ctx context.Context, req *ledgerv1.ReportSumma
 			Total:    item.Total,
 			Limit:    item.Limit,
 			Percent:  item.Percent,
+			UserId:   item.UserID,
 		})
 	}
 	return &ledgerv1.ReportSummaryResponse{Categories: categories, Total: report.Total}, nil
@@ -155,6 +156,7 @@ func importSummaryProto(summary service.ImportSummary) *ledgerv1.ImportTransacti
 func transactionProto(tx service.Transaction) *ledgerv1.Transaction {
 	return &ledgerv1.Transaction{
 		Id:          int64(tx.ID),
+		UserId:      tx.UserID,
 		Amount:      tx.Amount,
 		Category:    tx.Category,
 		Description: tx.Description,
@@ -167,6 +169,7 @@ func budgetProto(budget service.Budget) *ledgerv1.Budget {
 		Category: budget.Category,
 		Limit:    budget.Limit,
 		Period:   budget.Period,
+		UserId:   budget.UserID,
 	}
 }
 
@@ -186,6 +189,9 @@ func statusErr(err error) error {
 	}
 	if errors.Is(err, service.ErrBudgetExceeded) {
 		return status.Error(codes.FailedPrecondition, "budget exceeded")
+	}
+	if errors.Is(err, service.ErrUnauthenticated) {
+		return status.Error(codes.Unauthenticated, "unauthorized")
 	}
 	return status.Error(codes.Internal, "internal server error")
 }

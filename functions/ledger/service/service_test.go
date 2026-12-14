@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/m0ssador/learning-go/functions/ledger/app"
+	"github.com/m0ssador/learning-go/functions/ledger/internal/access"
 	"github.com/m0ssador/learning-go/functions/ledger/internal/domain"
 )
 
@@ -15,7 +16,7 @@ func TestAddTransactionBudgetLimit(t *testing.T) {
 		t.Skip("DATABASE_URL is not set")
 	}
 
-	ctx := context.Background()
+	ctx := access.NewContext(context.Background(), access.Actor{UserID: 1})
 	svc, closeFn, err := app.New(ctx)
 	if err != nil {
 		t.Fatal(err)

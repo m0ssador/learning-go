@@ -5,6 +5,8 @@ import (
 	"sort"
 	"sync"
 	"sync/atomic"
+
+	"github.com/m0ssador/learning-go/functions/ledger/internal/access"
 )
 
 const DefaultImportWorkers = 4
@@ -31,6 +33,9 @@ type importResult struct {
 }
 
 func (s *ledger) ImportTransactions(ctx context.Context, txs []Transaction, workers int) (ImportSummary, error) {
+	if _, err := access.From(ctx); err != nil {
+		return ImportSummary{}, err
+	}
 	if workers < 1 {
 		workers = DefaultImportWorkers
 	}

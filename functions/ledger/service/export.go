@@ -1,6 +1,9 @@
 package service
 
-import "github.com/m0ssador/learning-go/functions/ledger/internal/domain"
+import (
+	"github.com/m0ssador/learning-go/functions/ledger/internal/access"
+	"github.com/m0ssador/learning-go/functions/ledger/internal/domain"
+)
 
 type (
 	Budget          = domain.Budget
@@ -9,4 +12,7 @@ type (
 	ValidationError = domain.ValidationError
 )
 
-var ErrBudgetExceeded = domain.ErrBudgetExceeded
+var (
+	ErrBudgetExceeded  = domain.ErrBudgetExceeded
+	ErrUnauthenticated = access.ErrUnauthenticated
+)

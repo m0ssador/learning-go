@@ -32,7 +32,7 @@ func main() {
 		log.Fatalf("ledger listen: %v", err)
 	}
 
-	gs := grpc.NewServer()
+	gs := grpc.NewServer(grpc.UnaryInterceptor(grpcapi.RequireActor))
 	ledgerv1.RegisterLedgerServiceServer(gs, grpcapi.New(svc))
 	log.Printf("Ledger gRPC слушает %s", addr)
 	if err := gs.Serve(lis); err != nil {

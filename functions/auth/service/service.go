@@ -12,7 +12,7 @@ import (
 )
 
 type Tokens interface {
-	Issue(userID int64, email string) (string, error)
+	Issue(userID int64, email, role string) (string, error)
 }
 
 type Service interface {
@@ -45,7 +45,7 @@ func (s *auth) Register(ctx context.Context, email, password string) (string, er
 	if err != nil {
 		return "", err
 	}
-	return s.tokens.Issue(user.ID, user.Email)
+	return s.tokens.Issue(user.ID, user.Email, domain.RoleUser)
 }
 
 func (s *auth) Login(ctx context.Context, email, password string) (string, error) {
@@ -64,7 +64,11 @@ func (s *auth) Login(ctx context.Context, email, password string) (string, error
 	if bcrypt.CompareHashAndPassword(hash, []byte(password)) != nil || errors.Is(err, domain.ErrNotFound) {
 		return "", domain.ErrCredentials
 	}
-	return s.tokens.Issue(user.ID, user.Email)
+	role := user.Role
+	if role == "" {
+		role = domain.RoleUser
+	}
+	return s.tokens.Issue(user.ID, user.Email, role)
 }
 
 func normalizeEmail(raw string) (string, error) {

@@ -1,6 +1,7 @@
 package domain
 
 type Budget struct {
+	UserID   int64
 	Category string
 	Limit    float64
 	Period   string

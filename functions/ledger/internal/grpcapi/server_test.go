@@ -2,6 +2,7 @@ package grpcapi
 
 import (
 	"context"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -9,32 +10,37 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/m0ssador/learning-go/functions/ledger/internal/access"
 	"github.com/m0ssador/learning-go/functions/ledger/internal/domain"
 	ledgerv1 "github.com/m0ssador/learning-go/functions/ledger/ledger/v1"
 	"github.com/m0ssador/learning-go/functions/ledger/service"
 )
 
+func userCtx() context.Context {
+	return access.NewContext(context.Background(), access.Actor{UserID: 1})
+}
+
 func TestAddTransactionMapsErrors(t *testing.T) {
 	budgets := &memBudgets{items: map[string]domain.Budget{
-		"еда": {Category: "еда", Limit: 100},
+		"1:еда": {UserID: 1, Category: "еда", Limit: 100},
 	}}
 	srv := New(service.New(budgets, &memExpenses{}))
 
-	_, err := srv.AddTransaction(context.Background(), &ledgerv1.CreateTransactionRequest{
+	_, err := srv.AddTransaction(userCtx(), &ledgerv1.CreateTransactionRequest{
 		Amount: 0, Category: "еда", Date: "2025-09-10",
 	})
 	if status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("code %v", status.Code(err))
 	}
 
-	_, err = srv.AddTransaction(context.Background(), &ledgerv1.CreateTransactionRequest{
+	_, err = srv.AddTransaction(userCtx(), &ledgerv1.CreateTransactionRequest{
 		Amount: 150, Category: "еда", Date: "2025-09-10",
 	})
 	if status.Code(err) != codes.FailedPrecondition || status.Convert(err).Message() != "budget exceeded" {
 		t.Fatalf("err %v", err)
 	}
 
-	created, err := srv.AddTransaction(context.Background(), &ledgerv1.CreateTransactionRequest{
+	created, err := srv.AddTransaction(userCtx(), &ledgerv1.CreateTransactionRequest{
 		Amount: 40, Category: "еда", Description: "хлеб", Date: "2025-09-10",
 	})
 	if err != nil || created.GetId() == 0 || created.GetAmount() != 40 {
@@ -44,7 +50,7 @@ func TestAddTransactionMapsErrors(t *testing.T) {
 
 func TestImportCancel(t *testing.T) {
 	srv := New(service.New(&memBudgets{items: map[string]domain.Budget{}}, &memExpenses{}))
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(userCtx())
 	cancel()
 	_, err := srv.ImportTransactions(ctx, &ledgerv1.ImportTransactionsRequest{
 		Transactions: []*ledgerv1.CreateTransactionRequest{{Amount: 10, Category: "еда", Date: "2025-09-10"}},
@@ -66,7 +72,10 @@ func (m *memBudgets) Save(ctx context.Context, budget domain.Budget) error {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.items[budget.Category] = budget
+	if m.items == nil {
+		m.items = map[string]domain.Budget{}
+	}
+	m.items[strconv.FormatInt(budget.UserID, 10)+":"+budget.Category] = budget
 	return nil
 }
 
@@ -76,7 +85,11 @@ func (m *memBudgets) GetByCategory(ctx context.Context, category string) (domain
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	budget, ok := m.items[category]
+	actor, err := access.From(ctx)
+	if err != nil {
+		return domain.Budget{}, err
+	}
+	budget, ok := m.items[strconv.FormatInt(actor.UserID, 10)+":"+category]
 	if !ok {
 		return domain.Budget{}, domain.ErrNotFound
 	}
@@ -132,18 +145,22 @@ func (m *memExpenses) SumByCategory(ctx context.Context, category string) (float
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var sum float64
+	actor, err := access.From(ctx)
+	if err != nil {
+		return 0, err
+	}
 	for _, tx := range m.items {
-		if tx.Category == category {
+		if tx.UserID == actor.UserID && tx.Category == category {
 			sum += tx.Amount
 		}
 	}
 	return sum, nil
 }
 
-func (m *memExpenses) Categories(context.Context, time.Time, time.Time) ([]string, error) {
+func (m *memExpenses) Categories(context.Context, time.Time, time.Time) ([]domain.SpendKey, error) {
 	return nil, nil
 }
-func (m *memExpenses) SumBetween(context.Context, string, time.Time, time.Time) (float64, error) {
+func (m *memExpenses) SumBetween(context.Context, int64, string, time.Time, time.Time) (float64, error) {
 	return 0, nil
 }
 func (m *memExpenses) Summary(context.Context, time.Time, time.Time) ([]domain.SummaryItem, error) {

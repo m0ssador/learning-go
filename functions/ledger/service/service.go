@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/m0ssador/learning-go/functions/ledger/internal/access"
 	"github.com/m0ssador/learning-go/functions/ledger/internal/domain"
 )
 
@@ -29,9 +30,14 @@ func New(budgets domain.BudgetRepository, expenses domain.ExpenseRepository) Ser
 }
 
 func (s *ledger) SetBudget(ctx context.Context, budget domain.Budget) error {
+	actor, err := access.From(ctx)
+	if err != nil {
+		return err
+	}
 	if err := budget.Validate(); err != nil {
 		return err
 	}
+	budget.UserID = actor.UserID
 	return s.budgets.Save(ctx, budget)
 }
 
@@ -40,9 +46,14 @@ func (s *ledger) ListBudgets(ctx context.Context) ([]domain.Budget, error) {
 }
 
 func (s *ledger) AddTransaction(ctx context.Context, tx domain.Transaction) (domain.Transaction, error) {
+	actor, err := access.From(ctx)
+	if err != nil {
+		return domain.Transaction{}, err
+	}
 	if err := tx.Validate(); err != nil {
 		return domain.Transaction{}, err
 	}
+	tx.UserID = actor.UserID
 	if _, err := time.Parse(time.DateOnly, tx.Date); err != nil {
 		return domain.Transaction{}, errors.New("transaction date must be YYYY-MM-DD")
 	}

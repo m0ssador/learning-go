@@ -10,6 +10,7 @@ import (
 
 type Claims struct {
 	Email string `json:"email"`
+	Role  string `json:"role"`
 	jwt.RegisteredClaims
 }
 
@@ -22,10 +23,11 @@ func New(secret []byte, ttl time.Duration) *Issuer {
 	return &Issuer{secret: secret, ttl: ttl}
 }
 
-func (i *Issuer) Issue(userID int64, email string) (string, error) {
+func (i *Issuer) Issue(userID int64, email, role string) (string, error) {
 	now := time.Now()
 	claims := Claims{
 		Email: email,
+		Role:  role,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   strconv.FormatInt(userID, 10),
 			IssuedAt:  jwt.NewNumericDate(now),

@@ -64,7 +64,7 @@ func asValidation(err error, target **domain.ValidationError) bool {
 
 type stubTokens struct{}
 
-func (stubTokens) Issue(userID int64, email string) (string, error) {
+func (stubTokens) Issue(userID int64, email, role string) (string, error) {
 	return strconv.FormatInt(userID, 10) + ":" + email, nil
 }
 
@@ -84,7 +84,7 @@ func (m *memUsers) Create(_ context.Context, email, passwordHash string) (domain
 		return domain.User{}, domain.ErrEmailTaken
 	}
 	m.next++
-	user := domain.User{ID: m.next, Email: email, PasswordHash: passwordHash}
+	user := domain.User{ID: m.next, Email: email, PasswordHash: passwordHash, Role: domain.RoleUser}
 	m.items[email] = user
 	return user, nil
 }

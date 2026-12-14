@@ -50,7 +50,7 @@ func (s *ledger) ExportCSV(ctx context.Context, from, to time.Time) ([]byte, err
 	var buf bytes.Buffer
 	buf.Write([]byte{0xEF, 0xBB, 0xBF})
 	w := csv.NewWriter(&buf)
-	if err := w.Write([]string{"amount", "category", "description", "date"}); err != nil {
+	if err := w.Write([]string{"amount", "category", "description", "date", "user_id"}); err != nil {
 		return nil, err
 	}
 	filter := !from.IsZero() || !to.IsZero()
@@ -66,6 +66,7 @@ func (s *ledger) ExportCSV(ctx context.Context, from, to time.Time) ([]byte, err
 			tx.Category,
 			tx.Description,
 			tx.Date,
+			strconv.FormatInt(tx.UserID, 10),
 		}
 		if err := w.Write(record); err != nil {
 			return nil, err

@@ -7,9 +7,13 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/m0ssador/learning-go/functions/ledger/internal/access"
+	"github.com/m0ssador/learning-go/functions/ledger/internal/domain"
 )
 
 type CategoryReport struct {
+	UserID   int64
 	Category string
 	Total    float64
 	Limit    float64
@@ -24,12 +28,16 @@ type PeriodReport struct {
 const reportHeartbeat = 400 * time.Millisecond
 
 type categorySum struct {
+	userID   int64
 	category string
 	total    float64
 	err      error
 }
 
 func (s *ledger) ReportSummary(ctx context.Context, from, to time.Time) (PeriodReport, error) {
+	if _, err := access.From(ctx); err != nil {
+		return PeriodReport{}, err
+	}
 	stop := startReportHeartbeat(ctx)
 	defer stop()
 
@@ -40,62 +48,71 @@ func (s *ledger) ReportSummary(ctx context.Context, from, to time.Time) (PeriodR
 
 	totals := make([]categorySum, len(categories))
 	var wg sync.WaitGroup
-	for i, category := range categories {
+	for i, key := range categories {
 		wg.Add(1)
-		go func(i int, category string) {
+		go func(i int, key domain.SpendKey) {
 			defer wg.Done()
 			if err := ctx.Err(); err != nil {
 				totals[i] = categorySum{err: err}
 				return
 			}
-			total, err := s.expenses.SumBetween(ctx, category, from, to)
-			totals[i] = categorySum{category: category, total: total, err: err}
-		}(i, category)
+			total, err := s.expenses.SumBetween(ctx, key.UserID, key.Category, from, to)
+			totals[i] = categorySum{userID: key.UserID, category: key.Category, total: total, err: err}
+		}(i, key)
 	}
 	wg.Wait()
 
 	if err := ctx.Err(); err != nil {
 		return PeriodReport{}, err
 	}
-	spent := make(map[string]float64, len(totals))
+	type ownerCategory struct {
+		userID   int64
+		category string
+	}
+	spent := make(map[ownerCategory]float64, len(totals))
 	for _, item := range totals {
 		if item.err != nil {
 			return PeriodReport{}, item.err
 		}
-		spent[item.category] = item.total
+		spent[ownerCategory{item.userID, item.category}] = item.total
 	}
 
 	budgets, err := s.budgets.List(ctx)
 	if err != nil {
 		return PeriodReport{}, err
 	}
-	limits := make(map[string]float64, len(budgets))
+	limits := make(map[ownerCategory]float64, len(budgets))
 	for _, budget := range budgets {
 		if budget.Limit > 0 {
-			limits[budget.Category] = budget.Limit
+			limits[ownerCategory{budget.UserID, budget.Category}] = budget.Limit
 		}
 	}
 
-	names := make(map[string]struct{}, len(spent)+len(limits))
-	for category := range spent {
-		names[category] = struct{}{}
+	names := make(map[ownerCategory]struct{}, len(spent)+len(limits))
+	for key := range spent {
+		names[key] = struct{}{}
 	}
-	for category := range limits {
-		names[category] = struct{}{}
+	for key := range limits {
+		names[key] = struct{}{}
 	}
-	ordered := make([]string, 0, len(names))
-	for category := range names {
-		ordered = append(ordered, category)
+	ordered := make([]ownerCategory, 0, len(names))
+	for key := range names {
+		ordered = append(ordered, key)
 	}
-	sort.Strings(ordered)
+	sort.Slice(ordered, func(i, j int) bool {
+		if ordered[i].userID != ordered[j].userID {
+			return ordered[i].userID < ordered[j].userID
+		}
+		return ordered[i].category < ordered[j].category
+	})
 
 	rows := make([]CategoryReport, 0, len(ordered))
 	var grand float64
-	for _, category := range ordered {
-		total := spent[category]
+	for _, key := range ordered {
+		total := spent[key]
 		grand += total
-		row := CategoryReport{Category: category, Total: total}
-		if limit, ok := limits[category]; ok {
+		row := CategoryReport{UserID: key.userID, Category: key.category, Total: total}
+		if limit, ok := limits[key]; ok {
 			row.Limit = limit
 			row.Percent = budgetPercent(total, limit)
 		}

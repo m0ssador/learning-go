@@ -3,17 +3,23 @@ package service_test
 import (
 	"context"
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/m0ssador/learning-go/functions/ledger/internal/access"
 	"github.com/m0ssador/learning-go/functions/ledger/internal/domain"
 	"github.com/m0ssador/learning-go/functions/ledger/service"
 )
 
+func userCtx() context.Context {
+	return access.NewContext(context.Background(), access.Actor{UserID: 1})
+}
+
 func TestImportTransactionsMixed(t *testing.T) {
 	budgets := &memBudgets{items: map[string]domain.Budget{
-		"еда": {Category: "еда", Limit: 5000},
+		"1:еда": {UserID: 1, Category: "еда", Limit: 5000},
 	}}
 	expenses := &memExpenses{}
 	svc := service.New(budgets, expenses)
@@ -26,7 +32,7 @@ func TestImportTransactionsMixed(t *testing.T) {
 		{Amount: 80, Category: "транспорт", Description: "метро", Date: "2025-09-12"},
 	}
 
-	summary, err := svc.ImportTransactions(context.Background(), txs, 3)
+	summary, err := svc.ImportTransactions(userCtx(), txs, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +52,7 @@ func TestImportTransactionsMixed(t *testing.T) {
 		t.Fatalf("error 2: %+v", summary.Errors[2])
 	}
 
-	saved, err := svc.ListTransactions(context.Background())
+	saved, err := svc.ListTransactions(userCtx())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +67,7 @@ func TestImportTransactionsCancel(t *testing.T) {
 		{Amount: 10, Category: "еда", Date: "2025-09-10"},
 		{Amount: 20, Category: "еда", Date: "2025-09-10"},
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(userCtx())
 	cancel()
 
 	done := make(chan struct{})
@@ -95,7 +101,10 @@ func (m *memBudgets) Save(ctx context.Context, budget domain.Budget) error {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.items[budget.Category] = budget
+	if m.items == nil {
+		m.items = map[string]domain.Budget{}
+	}
+	m.items[budgetKey(budget.UserID, budget.Category)] = budget
 	return nil
 }
 
@@ -105,7 +114,11 @@ func (m *memBudgets) GetByCategory(ctx context.Context, category string) (domain
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	budget, ok := m.items[category]
+	actor, err := access.From(ctx)
+	if err != nil {
+		return domain.Budget{}, err
+	}
+	budget, ok := m.items[budgetKey(actor.UserID, category)]
 	if !ok {
 		return domain.Budget{}, domain.ErrNotFound
 	}
@@ -118,9 +131,15 @@ func (m *memBudgets) List(ctx context.Context) ([]domain.Budget, error) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	actor, err := access.From(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]domain.Budget, 0, len(m.items))
 	for _, budget := range m.items {
-		out = append(out, budget)
+		if actor.Admin || budget.UserID == actor.UserID {
+			out = append(out, budget)
+		}
 	}
 	return out, nil
 }
@@ -149,8 +168,16 @@ func (m *memExpenses) List(ctx context.Context) ([]domain.Transaction, error) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out := make([]domain.Transaction, len(m.items))
-	copy(out, m.items)
+	actor, err := access.From(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Transaction, 0, len(m.items))
+	for _, tx := range m.items {
+		if actor.Admin || tx.UserID == actor.UserID {
+			out = append(out, tx)
+		}
+	}
 	return out, nil
 }
 
@@ -160,21 +187,29 @@ func (m *memExpenses) SumByCategory(ctx context.Context, category string) (float
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	actor, err := access.From(ctx)
+	if err != nil {
+		return 0, err
+	}
 	var sum float64
 	for _, tx := range m.items {
-		if tx.Category == category {
+		if tx.UserID == actor.UserID && tx.Category == category {
 			sum += tx.Amount
 		}
 	}
 	return sum, nil
 }
 
-func (m *memExpenses) Categories(context.Context, time.Time, time.Time) ([]string, error) {
+func (m *memExpenses) Categories(context.Context, time.Time, time.Time) ([]domain.SpendKey, error) {
 	return nil, nil
 }
 
-func (m *memExpenses) SumBetween(context.Context, string, time.Time, time.Time) (float64, error) {
+func (m *memExpenses) SumBetween(context.Context, int64, string, time.Time, time.Time) (float64, error) {
 	return 0, nil
+}
+
+func budgetKey(userID int64, category string) string {
+	return strconv.FormatInt(userID, 10) + ":" + category
 }
 
 func (m *memExpenses) Summary(context.Context, time.Time, time.Time) ([]domain.SummaryItem, error) {

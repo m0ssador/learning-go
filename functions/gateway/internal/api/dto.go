@@ -11,6 +11,7 @@ type CreateTransactionRequest struct {
 
 type TransactionResponse struct {
 	ID          int     `json:"id"`
+	UserID      int64   `json:"user_id,omitempty"`
 	Amount      float64 `json:"amount"`
 	Category    string  `json:"category"`
 	Description string  `json:"description"`
@@ -23,6 +24,7 @@ type CreateBudgetRequest struct {
 }
 
 type BudgetResponse struct {
+	UserID   int64   `json:"user_id,omitempty"`
 	Category string  `json:"category"`
 	Limit    float64 `json:"limit"`
 	Period   string  `json:"period"`
@@ -40,6 +42,7 @@ type BulkImportResponse struct {
 }
 
 type CategoryReportResponse struct {
+	UserID   int64    `json:"user_id,omitempty"`
 	Category string   `json:"category"`
 	Total    float64  `json:"total"`
 	Limit    float64  `json:"limit,omitempty"`
@@ -70,6 +73,7 @@ func (r CreateBudgetRequest) proto() *ledgerv1.CreateBudgetRequest {
 func transactionFromProto(tx *ledgerv1.Transaction) TransactionResponse {
 	return TransactionResponse{
 		ID:          int(tx.GetId()),
+		UserID:      tx.GetUserId(),
 		Amount:      tx.GetAmount(),
 		Category:    tx.GetCategory(),
 		Description: tx.GetDescription(),
@@ -81,6 +85,7 @@ func reportFromProto(resp *ledgerv1.ReportSummaryResponse) ReportResponse {
 	categories := make([]CategoryReportResponse, 0, len(resp.GetCategories()))
 	for _, item := range resp.GetCategories() {
 		row := CategoryReportResponse{
+			UserID:   item.GetUserId(),
 			Category: item.GetCategory(),
 			Total:    item.GetTotal(),
 			Limit:    item.GetLimit(),
@@ -96,6 +101,7 @@ func reportFromProto(resp *ledgerv1.ReportSummaryResponse) ReportResponse {
 
 func budgetFromProto(budget *ledgerv1.Budget) BudgetResponse {
 	return BudgetResponse{
+		UserID:   budget.GetUserId(),
 		Category: budget.GetCategory(),
 		Limit:    budget.GetLimit(),
 		Period:   budget.GetPeriod(),

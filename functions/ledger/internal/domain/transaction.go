@@ -2,6 +2,7 @@ package domain
 
 type Transaction struct {
 	ID          int
+	UserID      int64
 	Amount      float64
 	Category    string
 	Description string

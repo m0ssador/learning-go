@@ -19,7 +19,10 @@ func main() {
 	if addr == "" {
 		addr = "localhost:50051"
 	}
-	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient(addr,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithUnaryInterceptor(api.ForwardActor),
+	)
 	if err != nil {
 		log.Fatalf("не удалось создать gRPC-клиент Ledger: %v", err)
 	}
@@ -70,7 +73,11 @@ func main() {
 	mux.Handle("/api/", api.RequestTimeout(timeout)(api.RequireJWT([]byte(secret))(apiMux)))
 	api.MountSwagger(mux)
 
-	listen := ":8080"
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+	listen := ":" + port
 	log.Printf("Gateway listening on %s", listen)
 	if err := http.ListenAndServe(listen, api.LogRequests(mux)); err != nil {
 		log.Printf("gateway: %v", err)

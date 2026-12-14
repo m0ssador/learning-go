@@ -405,6 +405,9 @@ components:
       properties:
         id:
           type: integer
+        user_id:
+          type: integer
+          format: int64
         amount:
           type: number
           format: double
@@ -426,6 +429,9 @@ components:
     Budget:
       type: object
       properties:
+        user_id:
+          type: integer
+          format: int64
         category:
           type: string
         limit:
@@ -437,6 +443,10 @@ components:
       type: object
       required: [category, total]
       properties:
+        user_id:
+          type: integer
+          format: int64
+          description: Владелец строки. У роли admin в одном отчёте встречаются разные пользователи
         category:
           type: string
         total:

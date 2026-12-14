@@ -13,28 +13,37 @@ import (
 var client *redis.Client
 
 func Connect(ctx context.Context) error {
-	addr := envOr("REDIS_ADDR", "localhost:6379")
-	db, err := redisDB()
+	opts, err := redisOptions()
 	if err != nil {
 		return err
 	}
 
-	client = redis.NewClient(&redis.Options{
-		Addr:     addr,
-		Password: os.Getenv("REDIS_PASSWORD"),
-		DB:       db,
-	})
-
+	client = redis.NewClient(opts)
 	pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	if err := client.Ping(pingCtx).Err(); err != nil {
+	if err = client.Ping(pingCtx).Err(); err != nil {
 		_ = client.Close()
 		client = nil
 		return err
 	}
 
-	log.Printf("подключение к Redis установлено: %s db=%d", addr, db)
+	log.Printf("подключение к Redis установлено: %s db=%d", opts.Addr, opts.DB)
 	return nil
+}
+
+func redisOptions() (*redis.Options, error) {
+	if raw := os.Getenv("REDIS_URL"); raw != "" {
+		return redis.ParseURL(raw)
+	}
+	db, err := redisDB()
+	if err != nil {
+		return nil, err
+	}
+	return &redis.Options{
+		Addr:     envOr("REDIS_ADDR", "localhost:6379"),
+		Password: os.Getenv("REDIS_PASSWORD"),
+		DB:       db,
+	}, nil
 }
 
 func Get(ctx context.Context, key string) (string, bool, error) {

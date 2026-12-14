@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/m0ssador/learning-go/functions/ledger/internal/access"
 	"github.com/m0ssador/learning-go/functions/ledger/internal/domain"
 )
 
@@ -24,10 +25,10 @@ func (r *ExpenseRepository) Add(ctx context.Context, tx domain.Transaction) (dom
 	}
 
 	err = r.db.QueryRowContext(ctx, `
-		INSERT INTO expenses (amount, category, description, date)
-		VALUES ($1, $2, $3, $4)
+		INSERT INTO expenses (user_id, amount, category, description, date)
+		VALUES ($1, $2, $3, $4, $5)
 		RETURNING id
-	`, tx.Amount, tx.Category, tx.Description, spentOn).Scan(&tx.ID)
+	`, tx.UserID, tx.Amount, tx.Category, tx.Description, spentOn).Scan(&tx.ID)
 	if err != nil {
 		return domain.Transaction{}, err
 	}
@@ -35,11 +36,16 @@ func (r *ExpenseRepository) Add(ctx context.Context, tx domain.Transaction) (dom
 }
 
 func (r *ExpenseRepository) List(ctx context.Context) ([]domain.Transaction, error) {
+	actor, err := access.From(ctx)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT id, amount, category, COALESCE(description, ''), date
+		SELECT id, user_id, amount, category, COALESCE(description, ''), date
 		FROM expenses
+		WHERE $1::bool OR user_id = $2
 		ORDER BY date DESC, id DESC
-	`)
+	`, actor.Admin, actor.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +55,7 @@ func (r *ExpenseRepository) List(ctx context.Context) ([]domain.Transaction, err
 	for rows.Next() {
 		var tx domain.Transaction
 		var spentOn time.Time
-		if err := rows.Scan(&tx.ID, &tx.Amount, &tx.Category, &tx.Description, &spentOn); err != nil {
+		if err := rows.Scan(&tx.ID, &tx.UserID, &tx.Amount, &tx.Category, &tx.Description, &spentOn); err != nil {
 			return nil, err
 		}
 		tx.Date = spentOn.Format(time.DateOnly)
@@ -62,35 +68,43 @@ func (r *ExpenseRepository) List(ctx context.Context) ([]domain.Transaction, err
 }
 
 func (r *ExpenseRepository) SumByCategory(ctx context.Context, category string) (float64, error) {
+	actor, err := access.From(ctx)
+	if err != nil {
+		return 0, err
+	}
 	var spent float64
-	err := r.db.QueryRowContext(ctx, `
-		SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE category = $1
-	`, category).Scan(&spent)
+	err = r.db.QueryRowContext(ctx, `
+		SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE user_id = $1 AND category = $2
+	`, actor.UserID, category).Scan(&spent)
 	if err != nil {
 		return 0, err
 	}
 	return spent, nil
 }
 
-func (r *ExpenseRepository) Categories(ctx context.Context, from, to time.Time) ([]string, error) {
+func (r *ExpenseRepository) Categories(ctx context.Context, from, to time.Time) ([]domain.SpendKey, error) {
+	actor, err := access.From(ctx)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT DISTINCT category
+		SELECT DISTINCT user_id, category
 		FROM expenses
-		WHERE date >= $1 AND date <= $2
-		ORDER BY category
-	`, from, to)
+		WHERE date >= $1 AND date <= $2 AND ($3::bool OR user_id = $4)
+		ORDER BY user_id, category
+	`, from, to, actor.Admin, actor.UserID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	categories := make([]string, 0)
+	categories := make([]domain.SpendKey, 0)
 	for rows.Next() {
-		var category string
-		if err := rows.Scan(&category); err != nil {
+		var key domain.SpendKey
+		if err := rows.Scan(&key.UserID, &key.Category); err != nil {
 			return nil, err
 		}
-		categories = append(categories, category)
+		categories = append(categories, key)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -98,13 +112,13 @@ func (r *ExpenseRepository) Categories(ctx context.Context, from, to time.Time) 
 	return categories, nil
 }
 
-func (r *ExpenseRepository) SumBetween(ctx context.Context, category string, from, to time.Time) (float64, error) {
+func (r *ExpenseRepository) SumBetween(ctx context.Context, userID int64, category string, from, to time.Time) (float64, error) {
 	var total float64
 	err := r.db.QueryRowContext(ctx, `
 		SELECT COALESCE(SUM(amount), 0)
 		FROM expenses
-		WHERE category = $1 AND date >= $2 AND date <= $3
-	`, category, from, to).Scan(&total)
+		WHERE user_id = $1 AND category = $2 AND date >= $3 AND date <= $4
+	`, userID, category, from, to).Scan(&total)
 	if err != nil {
 		return 0, err
 	}
@@ -112,13 +126,17 @@ func (r *ExpenseRepository) SumBetween(ctx context.Context, category string, fro
 }
 
 func (r *ExpenseRepository) Summary(ctx context.Context, from, to time.Time) ([]domain.SummaryItem, error) {
+	actor, err := access.From(ctx)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT category, COALESCE(SUM(amount), 0)
 		FROM expenses
-		WHERE date >= $1 AND date <= $2
+		WHERE date >= $1 AND date <= $2 AND ($3::bool OR user_id = $4)
 		GROUP BY category
 		ORDER BY category
-	`, from, to)
+	`, from, to, actor.Admin, actor.UserID)
 	if err != nil {
 		return nil, err
 	}

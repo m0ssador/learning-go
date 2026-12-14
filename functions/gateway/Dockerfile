@@ -15,5 +15,5 @@ RUN apk add --no-cache wget
 WORKDIR /app
 COPY --from=builder /out/gateway /app/gateway
 
-EXPOSE 8080
+EXPOSE 5000
 CMD ["/app/gateway"]

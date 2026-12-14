@@ -29,6 +29,7 @@ type Transaction struct {
 	Category      string                 `protobuf:"bytes,3,opt,name=category,proto3" json:"category,omitempty"`
 	Description   string                 `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
 	Date          string                 `protobuf:"bytes,5,opt,name=date,proto3" json:"date,omitempty"`
+	UserId        int64                  `protobuf:"varint,6,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -98,11 +99,19 @@ func (x *Transaction) GetDate() string {
 	return ""
 }
 
+func (x *Transaction) GetUserId() int64 {
+	if x != nil {
+		return x.UserId
+	}
+	return 0
+}
+
 type Budget struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Category      string                 `protobuf:"bytes,1,opt,name=category,proto3" json:"category,omitempty"`
 	Limit         float64                `protobuf:"fixed64,2,opt,name=limit,proto3" json:"limit,omitempty"`
 	Period        string                 `protobuf:"bytes,3,opt,name=period,proto3" json:"period,omitempty"`
+	UserId        int64                  `protobuf:"varint,4,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -156,6 +165,13 @@ func (x *Budget) GetPeriod() string {
 		return x.Period
 	}
 	return ""
+}
+
+func (x *Budget) GetUserId() int64 {
+	if x != nil {
+		return x.UserId
+	}
+	return 0
 }
 
 type CreateTransactionRequest struct {
@@ -424,6 +440,7 @@ type CategoryReport struct {
 	Total         float64                `protobuf:"fixed64,2,opt,name=total,proto3" json:"total,omitempty"`
 	Limit         float64                `protobuf:"fixed64,3,opt,name=limit,proto3" json:"limit,omitempty"`
 	Percent       *float64               `protobuf:"fixed64,4,opt,name=percent,proto3,oneof" json:"percent,omitempty"`
+	UserId        int64                  `protobuf:"varint,5,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -482,6 +499,13 @@ func (x *CategoryReport) GetLimit() float64 {
 func (x *CategoryReport) GetPercent() float64 {
 	if x != nil && x.Percent != nil {
 		return *x.Percent
+	}
+	return 0
+}
+
+func (x *CategoryReport) GetUserId() int64 {
+	if x != nil {
+		return x.UserId
 	}
 	return 0
 }
@@ -854,17 +878,19 @@ var File_ledger_v1_ledger_proto protoreflect.FileDescriptor
 
 const file_ledger_v1_ledger_proto_rawDesc = "" +
 	"\n" +
-	"\x16ledger/v1/ledger.proto\x12\tledger.v1\x1a\x1bgoogle/protobuf/empty.proto\"\x87\x01\n" +
+	"\x16ledger/v1/ledger.proto\x12\tledger.v1\x1a\x1bgoogle/protobuf/empty.proto\"\xa0\x01\n" +
 	"\vTransaction\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x16\n" +
 	"\x06amount\x18\x02 \x01(\x01R\x06amount\x12\x1a\n" +
 	"\bcategory\x18\x03 \x01(\tR\bcategory\x12 \n" +
 	"\vdescription\x18\x04 \x01(\tR\vdescription\x12\x12\n" +
-	"\x04date\x18\x05 \x01(\tR\x04date\"R\n" +
+	"\x04date\x18\x05 \x01(\tR\x04date\x12\x17\n" +
+	"\auser_id\x18\x06 \x01(\x03R\x06userId\"k\n" +
 	"\x06Budget\x12\x1a\n" +
 	"\bcategory\x18\x01 \x01(\tR\bcategory\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\x01R\x05limit\x12\x16\n" +
-	"\x06period\x18\x03 \x01(\tR\x06period\"\x84\x01\n" +
+	"\x06period\x18\x03 \x01(\tR\x06period\x12\x17\n" +
+	"\auser_id\x18\x04 \x01(\x03R\x06userId\"\x84\x01\n" +
 	"\x18CreateTransactionRequest\x12\x16\n" +
 	"\x06amount\x18\x01 \x01(\x01R\x06amount\x12\x1a\n" +
 	"\bcategory\x18\x02 \x01(\tR\bcategory\x12 \n" +
@@ -879,12 +905,13 @@ const file_ledger_v1_ledger_proto_rawDesc = "" +
 	"\abudgets\x18\x01 \x03(\v2\x11.ledger.v1.BudgetR\abudgets\":\n" +
 	"\x14ReportSummaryRequest\x12\x12\n" +
 	"\x04from\x18\x01 \x01(\tR\x04from\x12\x0e\n" +
-	"\x02to\x18\x02 \x01(\tR\x02to\"\x83\x01\n" +
+	"\x02to\x18\x02 \x01(\tR\x02to\"\x9c\x01\n" +
 	"\x0eCategoryReport\x12\x1a\n" +
 	"\bcategory\x18\x01 \x01(\tR\bcategory\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x01R\x05total\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\x01R\x05limit\x12\x1d\n" +
-	"\apercent\x18\x04 \x01(\x01H\x00R\apercent\x88\x01\x01B\n" +
+	"\apercent\x18\x04 \x01(\x01H\x00R\apercent\x88\x01\x01\x12\x17\n" +
+	"\auser_id\x18\x05 \x01(\x03R\x06userIdB\n" +
 	"\n" +
 	"\b_percent\"h\n" +
 	"\x15ReportSummaryResponse\x129\n" +

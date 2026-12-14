@@ -10,12 +10,19 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
+const (
+	RoleUser  = "user"
+	RoleAdmin = "admin"
+)
+
 type claims struct {
 	Email string `json:"email"`
+	Role  string `json:"role"`
 	jwt.RegisteredClaims
 }
 
 type userIDKey struct{}
+type adminKey struct{}
 
 func RequireJWT(secret []byte) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
@@ -25,12 +32,13 @@ func RequireJWT(secret []byte) func(http.Handler) http.Handler {
 				writeError(w, http.StatusUnauthorized, "unauthorized")
 				return
 			}
-			id, err := parseUserID(raw, secret)
+			id, admin, err := parseUserID(raw, secret)
 			if err != nil {
 				writeError(w, http.StatusUnauthorized, "unauthorized")
 				return
 			}
 			ctx := context.WithValue(r.Context(), userIDKey{}, id)
+			ctx = context.WithValue(ctx, adminKey{}, admin)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
@@ -41,6 +49,11 @@ func UserID(ctx context.Context) (int64, bool) {
 	return id, ok && id > 0
 }
 
+func IsAdmin(ctx context.Context) bool {
+	admin, _ := ctx.Value(adminKey{}).(bool)
+	return admin
+}
+
 func bearer(header string) string {
 	const prefix = "Bearer "
 	if len(header) < len(prefix) || !strings.EqualFold(header[:len(prefix)], prefix) {
@@ -49,7 +62,7 @@ func bearer(header string) string {
 	return strings.TrimSpace(header[len(prefix):])
 }
 
-func parseUserID(raw string, secret []byte) (int64, error) {
+func parseUserID(raw string, secret []byte) (int64, bool, error) {
 	parsed := &claims{}
 	token, err := jwt.ParseWithClaims(raw, parsed, func(t *jwt.Token) (any, error) {
 		if t.Method != jwt.SigningMethodHS256 {
@@ -58,11 +71,12 @@ func parseUserID(raw string, secret []byte) (int64, error) {
 		return secret, nil
 	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithExpirationRequired())
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
-	id, err := strconv.ParseInt(token.Claims.(*claims).Subject, 10, 64)
+	got := token.Claims.(*claims)
+	id, err := strconv.ParseInt(got.Subject, 10, 64)
 	if err != nil || id <= 0 {
-		return 0, fmt.Errorf("invalid subject")
+		return 0, false, fmt.Errorf("invalid subject")
 	}
-	return id, nil
+	return id, got.Role == RoleAdmin, nil
 }

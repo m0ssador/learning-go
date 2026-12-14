@@ -10,7 +10,7 @@ import (
 func TestIssueAndParse(t *testing.T) {
 	secret := []byte("test-secret")
 	issuer := New(secret, time.Hour)
-	raw, err := issuer.Issue(7, "ada@example.com")
+	raw, err := issuer.Issue(7, "ada@example.com", "user")
 	if err != nil {
 		t.Fatal(err)
 	}

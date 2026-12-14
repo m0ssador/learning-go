@@ -7,6 +7,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/m0ssador/learning-go/functions/ledger/internal/access"
 	"github.com/m0ssador/learning-go/functions/ledger/internal/cache"
 	"github.com/m0ssador/learning-go/functions/ledger/internal/domain"
 )
@@ -33,16 +34,24 @@ func (r *Expenses) SumByCategory(ctx context.Context, category string) (float64,
 	return r.next.SumByCategory(ctx, category)
 }
 
-func (r *Expenses) Categories(ctx context.Context, from, to time.Time) ([]string, error) {
+func (r *Expenses) Categories(ctx context.Context, from, to time.Time) ([]domain.SpendKey, error) {
 	return r.next.Categories(ctx, from, to)
 }
 
-func (r *Expenses) SumBetween(ctx context.Context, category string, from, to time.Time) (float64, error) {
-	return r.next.SumBetween(ctx, category, from, to)
+func (r *Expenses) SumBetween(ctx context.Context, userID int64, category string, from, to time.Time) (float64, error) {
+	return r.next.SumBetween(ctx, userID, category, from, to)
 }
 
 func (r *Expenses) Summary(ctx context.Context, from, to time.Time) ([]domain.SummaryItem, error) {
-	key := fmt.Sprintf("report:summary:%s:%s", from.Format(time.DateOnly), to.Format(time.DateOnly))
+	actor, err := access.From(ctx)
+	if err != nil {
+		return nil, err
+	}
+	scope := fmt.Sprintf("user:%d", actor.UserID)
+	if actor.Admin {
+		scope = "admin"
+	}
+	key := fmt.Sprintf("report:summary:%s:%s:%s", scope, from.Format(time.DateOnly), to.Format(time.DateOnly))
 	if raw, ok, err := cache.Get(ctx, key); err != nil {
 		return nil, err
 	} else if ok {
@@ -70,7 +79,7 @@ func (r *Expenses) Summary(ctx context.Context, from, to time.Time) ([]domain.Su
 }
 
 func Clear(ctx context.Context) error {
-	if err := cache.Del(ctx, budgetsKey); err != nil {
+	if err := cache.DelByPrefix(ctx, "budgets:"); err != nil {
 		return err
 	}
 	return cache.DelByPrefix(ctx, "report:summary:")

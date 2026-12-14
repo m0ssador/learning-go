@@ -15,20 +15,27 @@ type sumExpenses struct {
 	sums       map[string]float64
 }
 
-func (m *sumExpenses) Categories(context.Context, time.Time, time.Time) ([]string, error) {
-	return append([]string(nil), m.categories...), nil
+func (m *sumExpenses) Categories(context.Context, time.Time, time.Time) ([]domain.SpendKey, error) {
+	keys := make([]domain.SpendKey, 0, len(m.categories))
+	for _, category := range m.categories {
+		keys = append(keys, domain.SpendKey{UserID: 1, Category: category})
+	}
+	return keys, nil
 }
 
-func (m *sumExpenses) SumBetween(_ context.Context, category string, _, _ time.Time) (float64, error) {
+func (m *sumExpenses) SumBetween(_ context.Context, userID int64, category string, _, _ time.Time) (float64, error) {
+	if userID != 1 {
+		return 0, nil
+	}
 	return m.sums[category], nil
 }
 
 func TestReportSummaryPercentAndTotal(t *testing.T) {
 	budgets := &memBudgets{items: map[string]domain.Budget{}}
-	if err := budgets.Save(context.Background(), domain.Budget{Category: "еда", Limit: 5000, Period: "month"}); err != nil {
+	if err := budgets.Save(context.Background(), domain.Budget{UserID: 1, Category: "еда", Limit: 5000, Period: "month"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := budgets.Save(context.Background(), domain.Budget{Category: "жильё", Limit: 20000, Period: "month"}); err != nil {
+	if err := budgets.Save(context.Background(), domain.Budget{UserID: 1, Category: "жильё", Limit: 20000, Period: "month"}); err != nil {
 		t.Fatal(err)
 	}
 	svc := service.New(budgets, &sumExpenses{
@@ -36,7 +43,7 @@ func TestReportSummaryPercentAndTotal(t *testing.T) {
 		sums:       map[string]float64{"еда": 450, "транспорт": 129, "прочее": 1},
 	})
 
-	report, err := svc.ReportSummary(context.Background(), time.Date(2025, 9, 1, 0, 0, 0, 0, time.UTC), time.Date(2025, 9, 30, 0, 0, 0, 0, time.UTC))
+	report, err := svc.ReportSummary(userCtx(), time.Date(2025, 9, 1, 0, 0, 0, 0, time.UTC), time.Date(2025, 9, 30, 0, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,14 +76,14 @@ func TestReportSummaryPercentAndTotal(t *testing.T) {
 
 func TestReportSummaryRoundsPercent(t *testing.T) {
 	budgets := &memBudgets{items: map[string]domain.Budget{}}
-	if err := budgets.Save(context.Background(), domain.Budget{Category: "еда", Limit: 3, Period: "month"}); err != nil {
+	if err := budgets.Save(context.Background(), domain.Budget{UserID: 1, Category: "еда", Limit: 3, Period: "month"}); err != nil {
 		t.Fatal(err)
 	}
 	svc := service.New(budgets, &sumExpenses{
 		categories: []string{"еда"},
 		sums:       map[string]float64{"еда": 1},
 	})
-	report, err := svc.ReportSummary(context.Background(), time.Date(2025, 9, 1, 0, 0, 0, 0, time.UTC), time.Date(2025, 9, 30, 0, 0, 0, 0, time.UTC))
+	report, err := svc.ReportSummary(userCtx(), time.Date(2025, 9, 1, 0, 0, 0, 0, time.UTC), time.Date(2025, 9, 30, 0, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +94,7 @@ func TestReportSummaryRoundsPercent(t *testing.T) {
 
 func TestReportSummaryEmpty(t *testing.T) {
 	svc := service.New(&memBudgets{items: map[string]domain.Budget{}}, &sumExpenses{})
-	report, err := svc.ReportSummary(context.Background(), time.Date(2025, 9, 1, 0, 0, 0, 0, time.UTC), time.Date(2025, 9, 30, 0, 0, 0, 0, time.UTC))
+	report, err := svc.ReportSummary(userCtx(), time.Date(2025, 9, 1, 0, 0, 0, 0, time.UTC), time.Date(2025, 9, 30, 0, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}

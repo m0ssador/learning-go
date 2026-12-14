@@ -31,19 +31,19 @@ function prepareSheets() {
   }
   var tx = sheet_(book, SHEET_TX);
   if (String(tx.getRange(1, 1).getValue()) !== 'amount') {
-    tx.getRange(1, 1, 1, 6).setValues([['amount', 'category', 'description', 'date', 'id', 'status']]);
+    tx.getRange(1, 1, 1, 7).setValues([['amount', 'category', 'description', 'date', 'id', 'status', 'user_id']]);
   }
   var budgets = sheet_(book, SHEET_BUDGETS);
   if (String(budgets.getRange(1, 1).getValue()) !== 'category') {
-    budgets.getRange(1, 1, 1, 4).setValues([['category', 'limit', 'period', 'status']]);
+    budgets.getRange(1, 1, 1, 5).setValues([['category', 'limit', 'period', 'status', 'user_id']]);
   }
   var report = sheet_(book, SHEET_REPORT);
   if (String(report.getRange(1, 1).getValue()) !== 'from') {
-    report.getRange(1, 1, 4, 4).setValues([
-      ['from', '2025-09-01', '', ''],
-      ['to', '2025-09-30', '', ''],
-      ['total', '', '', ''],
-      ['category', 'total', 'limit', 'percent']
+    report.getRange(1, 1, 4, 5).setValues([
+      ['from', '2025-09-01', '', '', ''],
+      ['to', '2025-09-30', '', '', ''],
+      ['total', '', '', '', ''],
+      ['user_id', 'category', 'total', 'limit', 'percent']
     ]);
   }
   SpreadsheetApp.getUi().alert('Листы готовы. Заполните API_URL, EMAIL и PASSWORD на листе «Настройки», затем выполните «Войти».');
@@ -133,12 +133,12 @@ function pullTransactions() {
     return;
   }
   var sheet = sheet_(SpreadsheetApp.getActive(), SHEET_TX);
-  clearBelowHeader_(sheet, 6);
+  clearBelowHeader_(sheet, 7);
   var rows = result.body.map(function (tx) {
-    return [tx.amount, tx.category, tx.description || '', tx.date, tx.id, 'ok'];
+    return [tx.amount, tx.category, tx.description || '', tx.date, tx.id, 'ok', tx.user_id || ''];
   });
   if (rows.length) {
-    sheet.getRange(2, 1, rows.length, 6).setValues(rows);
+    sheet.getRange(2, 1, rows.length, 7).setValues(rows);
   }
 }
 
@@ -149,12 +149,12 @@ function pullBudgets() {
     return;
   }
   var sheet = sheet_(SpreadsheetApp.getActive(), SHEET_BUDGETS);
-  clearBelowHeader_(sheet, 4);
+  clearBelowHeader_(sheet, 5);
   var rows = result.body.map(function (budget) {
-    return [budget.category, budget.limit, budget.period || '', 'ok'];
+    return [budget.category, budget.limit, budget.period || '', 'ok', budget.user_id || ''];
   });
   if (rows.length) {
-    sheet.getRange(2, 1, rows.length, 4).setValues(rows);
+    sheet.getRange(2, 1, rows.length, 5).setValues(rows);
   }
 }
 
@@ -167,17 +167,18 @@ function pullReport() {
     SpreadsheetApp.getUi().alert('Не удалось обновить отчёт: ' + errorText_(result));
     return;
   }
-  sheet.getRange(3, 1, 2, 4).setValues([
-    ['total', result.body.total || 0, '', ''],
-    ['category', 'total', 'limit', 'percent']
+  sheet.getRange(3, 1, 2, 5).setValues([
+    ['total', result.body.total || 0, '', '', ''],
+    ['user_id', 'category', 'total', 'limit', 'percent']
   ]);
   var last = sheet.getLastRow();
   if (last > 4) {
-    sheet.getRange(5, 1, last - 4, 4).clearContent();
+    sheet.getRange(5, 1, last - 4, 5).clearContent();
   }
   var categories = result.body.categories || [];
   var rows = categories.map(function (item) {
     return [
+      item.user_id || '',
       item.category,
       item.total,
       item.limit == null ? '' : item.limit,
@@ -185,7 +186,7 @@ function pullReport() {
     ];
   });
   if (rows.length) {
-    sheet.getRange(5, 1, rows.length, 4).setValues(rows);
+    sheet.getRange(5, 1, rows.length, 5).setValues(rows);
   }
 }
 
