@@ -1,11 +1,11 @@
 services:
   gateway:
     x-miget:
-      size: free
+      size: hobby-0.25c-512m
 
   ledger:
     x-miget:
-      size: free
+      size: hobby-0.25c-512m
       private: true
     environment:
       DATABASE_URL: ${{db.url}}
@@ -15,7 +15,7 @@ services:
 
   auth:
     x-miget:
-      size: free
+      size: hobby-0.25c-512m
       private: true
     environment:
       DATABASE_URL: ${{db.url}}
@@ -23,14 +23,14 @@ services:
   db:
     x-miget:
       managed: postgres
-      size: free
+      size: hobby-0.25c-512m
       storage: "1Gi"
       private: true
 
   redis:
     x-miget:
       managed: valkey
-      size: free
+      size: hobby-0.25c-512m
       private: true
 
 volumes:
