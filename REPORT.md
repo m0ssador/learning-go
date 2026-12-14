@@ -195,9 +195,13 @@ Gateway:
 
 # Домашнее задание 12
 
-`proto/ledger/v1/ledger.proto` описывает `Transaction`, `Budget`, запросы создания, списки, `ReportSummaryRequest`/`ReportSummaryResponse` и сервис `LedgerService`. Пакетный импорт вынесен в `ImportTransactions`, конвейер воркеров остаётся в Ledger. `make proto` генерирует код в `functions/ledger/ledger/v1` и `functions/gateway/ledger/v1`. Gateway этот пакет импортирует локально и больше не тянет модуль Ledger.
+`proto/ledger/v1/ledger.proto` описывает `Transaction`, `Budget`, запросы создания, списки, `ReportSummaryRequest`/`ReportSummaryResponse` и сервис `LedgerService`. 
 
-Порверки:
+Пакетный импорт вынесен в `ImportTransactions`, конвейер воркеров остаётся в Ledger. `make proto` генерирует код в `functions/ledger/ledger/v1` и `functions/gateway/ledger/v1`. 
+
+Gateway этот пакет импортирует локально и больше не тянет модуль Ledger.
+
+Проверки:
 
 ![alt text](docs/functions/image-28.png)
 
@@ -241,6 +245,42 @@ Gateway проверяет заголовок `Authorization: Bearer` на ос�
 
 ## Swagger
 
+Спецификация OpenAPI вшита в Gateway.
+
+`GET /openapi.yaml` отвечает `200` и `application/yaml`. `GET /swagger/` отвечает `200` и `text/html`. JWT для этих адресов не нужен.
+
+Заголовок спецификации — «Система учёта личных трат», версия `1.0.0`. В ней есть импорт CSV и отчёт за период.
+
+![alt text](docs/functions/image-35.png)
+
 ## Импорт и экспорт CSV
 
+`POST /api/transactions/import` принимает `text/csv` и требует JWT. Ответ — сводка `accepted`, `rejected`, `errors`, как у пакетного импорта.
+
+Файл с разделителем `;` и заголовками `дата`, `сумма`, `категория`, `описание` загружен с `workers=2`. Строка на `7,50` в категории «прочее» за `01.10.2025` принята: `accepted` 1, `rejected` 0.
+
+`GET /api/transactions/export?from=2025-10-01&to=2025-10-01` ответил `200`. Тип — `text/csv; charset=utf-8`, имя файла — `transactions.csv`. В файле эта строка. Длина 79 байт: в начале стоит метка UTF-8.
+
+Строка `???` не записана. Ответ `200`, `rejected` 1, в `errors` текст `invalid amount`.
+
+![alt text](docs/functions/image-36.png)
+
 ## Отчёт за период
+
+`GET /api/reports/summary?from=2025-09-01&to=2025-09-30` отвечает `200`.
+
+Тело содержит массив `categories` и общий итог `total`. За сентябрь итог `711.5`.
+
+У «еды» сумма `570`, лимит `5000`, процент `11.4`. Процент — доля суммы за период от лимита категории. У «csv» и «транспорта» бюджета нет, поэтому `limit` и `percent` в этих строках отсутствуют.
+
+![alt text](docs/functions/image-37.png)
+
+## Google Таблицы
+
+Скрипт интерфейса лежит в `sheets/Code.gs`. Рядом манифест `appsscript.json` и `sheets/README.md`.
+
+Меню «Учёт трат» готовит листы, выполняет вход и отправляет транзакции и бюджеты в те же маршруты `/api`. Пункт «Обновить отчёт» вызывает `GET /api/reports/summary` и записывает в лист итог, лимит и процент.
+
+Apps Script выполняется на серверах Google. В листе «Настройки» поле `API_URL` должно указывать на публичный адрес шлюза.
+
+![alt text](docs/functions/image-38.png)
