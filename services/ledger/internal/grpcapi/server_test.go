@@ -24,7 +24,7 @@ func TestAddTransactionMapsErrors(t *testing.T) {
 	budgets := &memBudgets{items: map[string]domain.Budget{
 		"1:еда": {UserID: 1, Category: "еда", Limit: 100},
 	}}
-	srv := New(service.New(budgets, &memExpenses{}))
+	srv := New(service.New(budgets, &memExpenses{}, nil))
 
 	_, err := srv.AddTransaction(userCtx(), &ledgerv1.CreateTransactionRequest{
 		Amount: 0, Category: "еда", Date: "2025-09-10",
@@ -49,7 +49,7 @@ func TestAddTransactionMapsErrors(t *testing.T) {
 }
 
 func TestImportCancel(t *testing.T) {
-	srv := New(service.New(&memBudgets{items: map[string]domain.Budget{}}, &memExpenses{}))
+	srv := New(service.New(&memBudgets{items: map[string]domain.Budget{}}, &memExpenses{}, nil))
 	ctx, cancel := context.WithCancel(userCtx())
 	cancel()
 	_, err := srv.ImportTransactions(ctx, &ledgerv1.ImportTransactionsRequest{

@@ -22,7 +22,7 @@ func TestImportTransactionsMixed(t *testing.T) {
 		"1:еда": {UserID: 1, Category: "еда", Limit: 5000},
 	}}
 	expenses := &memExpenses{}
-	svc := service.New(budgets, expenses)
+	svc := service.New(budgets, expenses, nil)
 
 	txs := []service.Transaction{
 		{Amount: 100, Category: "еда", Description: "хлеб", Date: "2025-09-10"},
@@ -62,7 +62,7 @@ func TestImportTransactionsMixed(t *testing.T) {
 }
 
 func TestImportTransactionsCancel(t *testing.T) {
-	svc := service.New(&memBudgets{items: map[string]domain.Budget{}}, &memExpenses{})
+	svc := service.New(&memBudgets{items: map[string]domain.Budget{}}, &memExpenses{}, nil)
 	txs := []service.Transaction{
 		{Amount: 10, Category: "еда", Date: "2025-09-10"},
 		{Amount: 20, Category: "еда", Date: "2025-09-10"},

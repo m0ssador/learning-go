@@ -10,7 +10,7 @@ import (
 )
 
 func TestUserScopeAndAdmin(t *testing.T) {
-	svc := service.New(&memBudgets{items: map[string]domain.Budget{}}, &memExpenses{})
+	svc := service.New(&memBudgets{items: map[string]domain.Budget{}}, &memExpenses{}, nil)
 	ada := access.NewContext(context.Background(), access.Actor{UserID: 1})
 	bob := access.NewContext(context.Background(), access.Actor{UserID: 2})
 	admin := access.NewContext(context.Background(), access.Actor{UserID: 9, Admin: true})

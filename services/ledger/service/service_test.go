@@ -17,13 +17,14 @@ func TestAddTransactionBudgetLimit(t *testing.T) {
 	}
 
 	ctx := access.NewContext(context.Background(), access.Actor{UserID: 1})
-	svc, closeFn, err := app.New(ctx)
+	handle, err := app.New(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = closeFn() })
-	app.Reset(ctx)
-	t.Cleanup(func() { app.Reset(ctx) })
+	t.Cleanup(func() { _ = handle.Close() })
+	handle.Reset(ctx)
+	t.Cleanup(func() { handle.Reset(ctx) })
+	svc := handle.Service
 
 	if err := svc.SetBudget(ctx, domain.Budget{Category: "еда", Limit: 5000}); err != nil {
 		t.Fatal(err)

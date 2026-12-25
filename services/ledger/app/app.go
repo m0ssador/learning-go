@@ -13,39 +13,42 @@ import (
 	"github.com/m0ssador/learning-go/services/ledger/service"
 )
 
-var sqlDB *sql.DB
-
-func New(ctx context.Context) (service.Service, func() error, error) {
-	opened, err := db.Open(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := cache.Connect(ctx); err != nil {
-		_ = opened.Close()
-		return nil, nil, err
-	}
-
-	sqlDB = opened
-	budgets := cached.NewBudgets(pg.NewBudgetRepository(opened))
-	expenses := cached.NewExpenses(pg.NewExpenseRepository(opened))
-	svc := service.New(budgets, expenses)
-	log.Printf("подключение к PostgreSQL установлено")
-
-	closeFn := func() error {
-		sqlDB = nil
-		return errors.Join(cache.Close(), opened.Close())
-	}
-	return svc, closeFn, nil
+type Handle struct {
+	Service service.Service
+	db      *sql.DB
+	cache   *cache.Store
 }
 
-func Reset(ctx context.Context) {
-	if sqlDB == nil {
+func New(ctx context.Context) (*Handle, error) {
+	opened, err := db.Open(ctx)
+	if err != nil {
+		return nil, err
+	}
+	store := cache.Open(ctx)
+
+	budgets := cached.NewBudgets(pg.NewBudgetRepository(opened), store)
+	expenses := cached.NewExpenses(pg.NewExpenseRepository(opened), store)
+	log.Printf("подключение к PostgreSQL установлено")
+	return &Handle{
+		Service: service.New(budgets, expenses, store),
+		db:      opened,
+		cache:   store,
+	}, nil
+}
+
+func (h *Handle) Close() error {
+	if h == nil {
+		return nil
+	}
+	return errors.Join(h.cache.Close(), h.db.Close())
+}
+
+func (h *Handle) Reset(ctx context.Context) {
+	if h == nil || h.db == nil {
 		return
 	}
-	if _, err := sqlDB.ExecContext(ctx, `TRUNCATE TABLE expenses, budgets RESTART IDENTITY`); err != nil {
+	if _, err := h.db.ExecContext(ctx, `TRUNCATE TABLE expenses, budgets RESTART IDENTITY`); err != nil {
 		log.Printf("reset database: %v", err)
 	}
-	if err := cached.Clear(ctx); err != nil {
-		log.Printf("reset cache: %v", err)
-	}
+	cached.Clear(ctx, h.cache)
 }

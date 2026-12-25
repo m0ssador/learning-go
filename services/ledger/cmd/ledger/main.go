@@ -13,12 +13,13 @@ import (
 
 func main() {
 	ctx := context.Background()
-	svc, closeFn, err := app.New(ctx)
+	handle, err := app.New(ctx)
 	if err != nil {
 		fmt.Printf("не удалось подключиться к базе: %v\n", err)
 		os.Exit(1)
 	}
-	defer closeFn()
+	defer handle.Close()
+	svc := handle.Service
 	fmt.Println("Ledger service started")
 
 	checks := []struct {

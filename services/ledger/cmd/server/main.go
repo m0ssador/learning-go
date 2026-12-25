@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"expvar"
 	"log"
 	"net"
+	"net/http"
 	"os"
 
 	"google.golang.org/grpc"
@@ -14,11 +16,13 @@ import (
 )
 
 func main() {
-	svc, closeFn, err := app.New(context.Background())
+	handle, err := app.New(context.Background())
 	if err != nil {
 		log.Fatalf("не удалось подключиться к базе: %v", err)
 	}
-	defer closeFn()
+	defer handle.Close()
+	svc := handle.Service
+	go serveMetrics()
 
 	addr := os.Getenv("LEDGER_LISTEN_ADDR")
 	if addr == "" {
@@ -37,5 +41,18 @@ func main() {
 	log.Printf("Ledger gRPC слушает %s", addr)
 	if err := gs.Serve(lis); err != nil {
 		log.Fatalf("ledger grpc: %v", err)
+	}
+}
+
+func serveMetrics() {
+	addr := os.Getenv("METRICS_ADDR")
+	if addr == "" {
+		addr = ":9091"
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/metrics", expvar.Handler())
+	log.Printf("метрики кэша на %s/metrics", addr)
+	if err := http.ListenAndServe(addr, mux); err != nil {
+		log.Printf("metrics: %v", err)
 	}
 }

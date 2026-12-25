@@ -13,7 +13,7 @@ import (
 func TestImportCSVBankExport(t *testing.T) {
 	svc := service.New(&memBudgets{items: map[string]domain.Budget{
 		"1:еда": {UserID: 1, Category: "еда", Limit: 1000},
-	}}, &memExpenses{})
+	}}, &memExpenses{}, nil)
 
 	body := []byte("дата;сумма;категория;описание\n10.09.2025;450,50;еда;ланч\n11.09.2025;нет;еда;мусор\n12.09.2025;2000;еда;сверх\n")
 	summary, err := svc.ImportCSV(userCtx(), body, 2)
@@ -40,7 +40,7 @@ func TestImportCSVBankExport(t *testing.T) {
 }
 
 func TestImportCSVWithoutHeader(t *testing.T) {
-	svc := service.New(&memBudgets{items: map[string]domain.Budget{}}, &memExpenses{})
+	svc := service.New(&memBudgets{items: map[string]domain.Budget{}}, &memExpenses{}, nil)
 	body := []byte("89,транспорт,метро,2025-09-12\n")
 	summary, err := svc.ImportCSV(userCtx(), body, 1)
 	if err != nil {
@@ -52,7 +52,7 @@ func TestImportCSVWithoutHeader(t *testing.T) {
 }
 
 func TestImportCSVInvalidFile(t *testing.T) {
-	svc := service.New(&memBudgets{items: map[string]domain.Budget{}}, &memExpenses{})
+	svc := service.New(&memBudgets{items: map[string]domain.Budget{}}, &memExpenses{}, nil)
 	_, err := svc.ImportCSV(userCtx(), []byte("только дата,описание\n"), 1)
 	var invalid *domain.ValidationError
 	if !asValidation(err, &invalid) || invalid.Error() != "invalid csv" {
@@ -61,7 +61,7 @@ func TestImportCSVInvalidFile(t *testing.T) {
 }
 
 func TestExportCSVFiltersPeriod(t *testing.T) {
-	svc := service.New(&memBudgets{items: map[string]domain.Budget{}}, &memExpenses{})
+	svc := service.New(&memBudgets{items: map[string]domain.Budget{}}, &memExpenses{}, nil)
 	for _, tx := range []service.Transaction{
 		{Amount: 10, Category: "еда", Description: "хлеб", Date: "2025-09-01"},
 		{Amount: 20, Category: "транспорт", Description: "метро", Date: "2025-10-01"},

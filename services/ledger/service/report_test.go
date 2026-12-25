@@ -41,7 +41,7 @@ func TestReportSummaryPercentAndTotal(t *testing.T) {
 	svc := service.New(budgets, &sumExpenses{
 		categories: []string{"транспорт", "еда"},
 		sums:       map[string]float64{"еда": 450, "транспорт": 129, "прочее": 1},
-	})
+	}, nil)
 
 	report, err := svc.ReportSummary(userCtx(), time.Date(2025, 9, 1, 0, 0, 0, 0, time.UTC), time.Date(2025, 9, 30, 0, 0, 0, 0, time.UTC))
 	if err != nil {
@@ -82,7 +82,7 @@ func TestReportSummaryRoundsPercent(t *testing.T) {
 	svc := service.New(budgets, &sumExpenses{
 		categories: []string{"еда"},
 		sums:       map[string]float64{"еда": 1},
-	})
+	}, nil)
 	report, err := svc.ReportSummary(userCtx(), time.Date(2025, 9, 1, 0, 0, 0, 0, time.UTC), time.Date(2025, 9, 30, 0, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +93,7 @@ func TestReportSummaryRoundsPercent(t *testing.T) {
 }
 
 func TestReportSummaryEmpty(t *testing.T) {
-	svc := service.New(&memBudgets{items: map[string]domain.Budget{}}, &sumExpenses{})
+	svc := service.New(&memBudgets{items: map[string]domain.Budget{}}, &sumExpenses{}, nil)
 	report, err := svc.ReportSummary(userCtx(), time.Date(2025, 9, 1, 0, 0, 0, 0, time.UTC), time.Date(2025, 9, 30, 0, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
