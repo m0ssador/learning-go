@@ -9,11 +9,12 @@ import (
 )
 
 type Expenses struct {
-	next domain.ExpenseRepository
+	next  domain.ExpenseRepository
+	cache *cache.Store
 }
 
-func NewExpenses(next domain.ExpenseRepository) *Expenses {
-	return &Expenses{next: next}
+func NewExpenses(next domain.ExpenseRepository, store *cache.Store) *Expenses {
+	return &Expenses{next: next, cache: store}
 }
 
 func (r *Expenses) Add(ctx context.Context, tx domain.Transaction) (domain.Transaction, error) {
@@ -21,9 +22,7 @@ func (r *Expenses) Add(ctx context.Context, tx domain.Transaction) (domain.Trans
 	if err != nil {
 		return domain.Transaction{}, err
 	}
-	if err := cache.DelByPrefix(ctx, "report:summary:"); err != nil {
-		return domain.Transaction{}, err
-	}
+	r.cache.Bump(ctx, userReportVersion(saved.UserID), adminReportVersion)
 	return saved, nil
 }
 
@@ -47,9 +46,7 @@ func (r *Expenses) Summary(ctx context.Context, from, to time.Time) ([]domain.Su
 	return r.next.Summary(ctx, from, to)
 }
 
-func Clear(ctx context.Context) error {
-	if err := cache.DelByPrefix(ctx, "budgets:"); err != nil {
-		return err
-	}
-	return cache.DelByPrefix(ctx, "report:summary:")
+func Clear(ctx context.Context, store *cache.Store) {
+	store.DropPrefix(ctx, "budgets:")
+	store.DropPrefix(ctx, "report:")
 }

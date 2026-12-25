@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/m0ssador/learning-go/services/ledger/internal/access"
-	"github.com/m0ssador/learning-go/services/ledger/internal/cache"
 	"github.com/m0ssador/learning-go/services/ledger/internal/domain"
 )
 
@@ -40,45 +39,51 @@ type categorySum struct {
 	err      error
 }
 
-type storedReport struct {
-	UserID int64        `json:"user_id"`
-	Admin  bool         `json:"admin"`
-	Report PeriodReport `json:"report"`
-}
-
 func (s *ledger) ReportSummary(ctx context.Context, from, to time.Time) (PeriodReport, error) {
 	actor, err := access.From(ctx)
 	if err != nil {
 		return PeriodReport{}, err
 	}
-	key := reportCacheKey(from, to)
-	if raw, ok, err := cache.Get(ctx, key); err != nil {
-		return PeriodReport{}, err
-	} else if ok {
-		var stored storedReport
-		if err := json.Unmarshal([]byte(raw), &stored); err == nil && stored.UserID == actor.UserID && stored.Admin == actor.Admin {
-			log.Printf("cache hit %s", key)
-			return stored.Report, nil
+	versionKey := reportVersionKey(actor)
+	version, cacheOK := s.cache.Version(ctx, versionKey)
+	key := reportCacheKey(actor, version, from, to)
+	if cacheOK {
+		if raw, ok := s.cache.Get(ctx, key); ok {
+			var report PeriodReport
+			if err := json.Unmarshal([]byte(raw), &report); err == nil {
+				return report, nil
+			}
 		}
 	}
-	log.Printf("cache miss %s", key)
 
 	report, err := s.buildReport(ctx, from, to)
 	if err != nil {
 		return PeriodReport{}, err
 	}
-	raw, err := json.Marshal(storedReport{UserID: actor.UserID, Admin: actor.Admin, Report: report})
+	if !cacheOK {
+		return report, nil
+	}
+	raw, err := json.Marshal(report)
 	if err != nil {
-		return PeriodReport{}, err
+		return report, nil
 	}
-	if err := cache.Set(ctx, key, string(raw), reportTTL); err != nil {
-		return PeriodReport{}, err
-	}
+	s.cache.Set(ctx, key, string(raw), reportTTL)
 	return report, nil
 }
 
-func reportCacheKey(from, to time.Time) string {
-	return fmt.Sprintf("report:summary:%s:%s", from.Format(time.DateOnly), to.Format(time.DateOnly))
+func reportVersionKey(actor access.Actor) string {
+	if actor.Admin {
+		return "report:{admin}:ver"
+	}
+	return fmt.Sprintf("report:{user:%d}:ver", actor.UserID)
+}
+
+func reportCacheKey(actor access.Actor, version int64, from, to time.Time) string {
+	scope := fmt.Sprintf("user:%d", actor.UserID)
+	if actor.Admin {
+		scope = "admin"
+	}
+	return fmt.Sprintf("report:{%s}:v%d:%s:%s", scope, version, from.Format(time.DateOnly), to.Format(time.DateOnly))
 }
 
 func (s *ledger) buildReport(ctx context.Context, from, to time.Time) (PeriodReport, error) {

@@ -24,12 +24,46 @@ func (r *ExpenseRepository) Add(ctx context.Context, tx domain.Transaction) (dom
 		return domain.Transaction{}, errors.New("transaction date must be YYYY-MM-DD")
 	}
 
-	err = r.db.QueryRowContext(ctx, `
+	dbtx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return domain.Transaction{}, err
+	}
+	defer func() { _ = dbtx.Rollback() }()
+
+	var limit float64
+	err = dbtx.QueryRowContext(ctx, `
+		SELECT limit_amount
+		FROM budgets
+		WHERE user_id = $1 AND category = $2
+		FOR UPDATE
+	`, tx.UserID, tx.Category).Scan(&limit)
+	switch {
+	case err == nil:
+		var spent float64
+		if err := dbtx.QueryRowContext(ctx, `
+			SELECT COALESCE(SUM(amount), 0)
+			FROM expenses
+			WHERE user_id = $1 AND category = $2
+		`, tx.UserID, tx.Category).Scan(&spent); err != nil {
+			return domain.Transaction{}, err
+		}
+		if spent+tx.Amount > limit {
+			return domain.Transaction{}, domain.ErrBudgetExceeded
+		}
+	case errors.Is(err, sql.ErrNoRows):
+	default:
+		return domain.Transaction{}, err
+	}
+
+	err = dbtx.QueryRowContext(ctx, `
 		INSERT INTO expenses (user_id, amount, category, description, date)
 		VALUES ($1, $2, $3, $4, $5)
 		RETURNING id
 	`, tx.UserID, tx.Amount, tx.Category, tx.Description, spentOn).Scan(&tx.ID)
 	if err != nil {
+		return domain.Transaction{}, err
+	}
+	if err := dbtx.Commit(); err != nil {
 		return domain.Transaction{}, err
 	}
 	return tx, nil

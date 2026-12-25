@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/m0ssador/learning-go/services/ledger/internal/access"
+	"github.com/m0ssador/learning-go/services/ledger/internal/cache"
 	"github.com/m0ssador/learning-go/services/ledger/internal/domain"
 )
 
@@ -23,10 +24,11 @@ type Service interface {
 type ledger struct {
 	budgets  domain.BudgetRepository
 	expenses domain.ExpenseRepository
+	cache    *cache.Store
 }
 
-func New(budgets domain.BudgetRepository, expenses domain.ExpenseRepository) Service {
-	return &ledger{budgets: budgets, expenses: expenses}
+func New(budgets domain.BudgetRepository, expenses domain.ExpenseRepository, store *cache.Store) Service {
+	return &ledger{budgets: budgets, expenses: expenses, cache: store}
 }
 
 func (s *ledger) SetBudget(ctx context.Context, budget domain.Budget) error {
