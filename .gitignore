@@ -1,2 +1,9 @@
 .env
 bin/
+.vscode/
+cover
+cover.out
+cover.html
+**/cover
+**/cover.out
+**/cover.html
